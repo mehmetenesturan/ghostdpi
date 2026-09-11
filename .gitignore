@@ -1,0 +1,8 @@
+# build outputs
+bin/
+dist/
+Output/
+*.exe
+
+# generated icon (recreated by scripts/gen-icon.ps1)
+assets/ghostdpi.ico
