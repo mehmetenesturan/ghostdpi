@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>GhostDPI</AssemblyName>
+    <RootNamespace>GhostDpi</RootNamespace>
+    <AssemblyTitle>GhostDPI</AssemblyTitle>
+    <Description>GoodbyeDPI icin Windows paneli</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\ghostdpi.ico</ApplicationIcon>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.ServiceProcess" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml.Linq" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="GhostDpi.Tests" />
+  </ItemGroup>
+
+  <!-- The icon is generated (not committed); create it before the compiler needs it. -->
+  <Target Name="GenerateAppIcon" BeforeTargets="PrepareForBuild" Condition="!Exists('$(MSBuildThisFileDirectory)..\..\assets\ghostdpi.ico')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\scripts\gen-icon.ps1&quot; -OutPath &quot;$(MSBuildThisFileDirectory)..\..\assets\ghostdpi.ico&quot;" />
+  </Target>
+
+</Project>

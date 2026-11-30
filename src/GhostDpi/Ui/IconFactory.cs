@@ -11,9 +11,10 @@ namespace GhostDpi
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr handle);
 
-        public static Icon CreateTrayIcon(Color background)
+        /// <param name="size">Pixel size; use SystemInformation.SmallIconSize so the icon is sharp at any DPI.</param>
+        public static Icon CreateTrayIcon(Color background, int size = 16)
         {
-            const int size = 16;
+            size = Math.Max(16, Math.Min(256, size));
             using (var bmp = new Bitmap(size, size))
             {
                 using (var g = Graphics.FromImage(bmp))

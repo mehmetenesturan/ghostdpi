@@ -1,0 +1,16 @@
+<Project>
+  <!-- Single source of truth for the version: the app, the installer and the release workflow read it from here. -->
+  <PropertyGroup>
+    <Version>3.1.0</Version>
+    <Product>GhostDPI</Product>
+    <Authors>mehmetenesturan</Authors>
+    <Company>mehmetenesturan</Company>
+    <Copyright>mehmetenesturan</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SatelliteResourceLanguages>tr;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

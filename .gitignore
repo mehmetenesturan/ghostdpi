@@ -1,8 +1,15 @@
 # build outputs
 bin/
+obj/
 dist/
 Output/
+TestResults/
 *.exe
+*.user
+.vs/
 
 # generated icon (recreated by scripts/gen-icon.ps1)
 assets/ghostdpi.ico
+
+# third-party binaries, downloaded and hash-checked by scripts/fetch-goodbyedpi.ps1
+vendor/
