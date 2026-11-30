@@ -2,73 +2,85 @@
 
 [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI) için modern Windows arayüzü ve kurulum paketi. DPI tabanlı engellemeleri aşmak için tek tıkla start/stop paneli.
 
-![sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-3.0-5865F2)
+[![sürüm](https://img.shields.io/github/v/release/mehmetenesturan/ghostdpi?label=s%C3%BCr%C3%BCm&color=5865F2)](https://github.com/mehmetenesturan/ghostdpi/releases/latest)
+[![CI](https://github.com/mehmetenesturan/ghostdpi/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetenesturan/ghostdpi/actions/workflows/ci.yml)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-informational)
 
 ## 📥 İndir
 
 **[En son sürümü indir → Releases](https://github.com/mehmetenesturan/ghostdpi/releases/latest)**
 
-`GhostDPI-Setup.exe`'yi indir, çalıştır, yolu seç, kur. Bitti - masaüstündeki GhostDPI kısayolunu aç, **START**'a bas. Uygulama internet sağlayıcına uygun DPI yöntemini ilk başlatmada kendisi bulur.
+`GhostDPI-Setup.exe`'yi indir, çalıştır, kur. Masaüstündeki GhostDPI kısayolunu aç, **START**'a bas. Uygulama internet sağlayıcına uygun yöntemi ilk başlatmada kendisi bulur.
 
-> ⚠️ SmartScreen "Windows korudu" derse: **Ek bilgi → Yine de çalıştır**. Uygulama imzasız olduğu için normaldir; kaynak kodu bu depoda açık.
+> ⚠️ SmartScreen "Windows korudu" derse: **Ek bilgi → Yine de çalıştır**. Uygulama imzasız olduğu için normaldir; kaynak kodu bu depoda açık. Eski sürüm kuruluysa üzerine kurman yeterli, ayarların korunur.
 
 ## Özellikler
 
-- 🎛️ **Tek buton** - ana ekranda sadece START/STOP; ilk başlatmada ISS'e uygun DPI yöntemi **otomatik bulunur** (Türk Telekom / Superonline / Vodafone farkı kullanıcıya sorulmaz)
-- ⚙️ **Ayarlar penceresi** - gelişmiş her şey burada: kapsam, yöntem, otomasyon, test, günlük
-- 👻 **Sistem tepsisi** - pencere kapatılınca tepsiye küçülür, ikon rengi durumu gösterir (yeşil/kırmızı)
-- 🚀 **Windows ile başlatma** - zamanlanmış görevle UAC sorusu olmadan tepside başlar
-- 🎯 **İki kapsam** - *Sadece Discord* (blacklist) · *Tüm internet*
-- 🤖 **Otomatik mod** - Discord açılınca servis başlar, kapanınca durur
-- 🔄 **Güncelleme kontrolü** - açılışta GitHub Releases denetlenir, yeni sürüm banner'ı çıkar
-- 🔍 **DPI yöntemleri** - `-5 --set-ttl 5` (standart), `-5` (auto-TTL), `-6` (wrong-seq), `-4 --set-ttl 5` (agresif); elle veya otomatik seçim
-- 📡 **Bağlantı testi** + 📜 **işlem günlüğü** (`%APPDATA%\GhostDPI\ghostdpi.log`)
-- 🌙 **Dark / Light tema** - tercih hatırlanır
-- 📦 **Next-next kurulum** - Inno Setup tabanlı, masaüstü kısayolu ile
+- 🎛️ **Tek buton**: ana ekranda sadece START/STOP. İlk başlatmada çalışan yöntem **otomatik bulunur**; ayar sürerken buton İPTAL olur.
+- 🩺 **Kendini onarma**: koruma açıkken bağlantı koparsa ya da ağ değişirse yöntem kendiliğinden yeniden bulunur.
+- 🌐 **DNS yedeği**: Yandex, OpenDNS, Quad9, AdGuard (standart dışı portlarda). Erişilebilen otomatik seçilir.
+- 🚀 **Korumayı başlat**: elle, Windows açılınca (panel kapalıyken bile) ya da Discord açılınca.
+- 👻 **Sistem tepsisi**: simgenin rengi durumu gösterir (yeşil açık, kırmızı kapalı, turuncu bağlantı sorunu). Tıklayınca panel açılır.
+- 🔁 **Oturumla başlat**: zamanlanmış görevle, UAC sorusu olmadan tepside açılır.
+- 🎯 **İki kapsam**: *Sadece Discord* (kara liste) · *Tüm internet*
+- 🩻 **Tanılama raporu**: tek tuşla panoya; sorun bildirirken ekle. Kişisel bilgi içermez.
+- ⚔️ **Çakışma uyarısı**: başka bir GoodbyeDPI/zapret çalışıyorsa söyler.
+- 🔄 **Güncelleme kontrolü**, 📜 **işlem günlüğü** (`%APPDATA%\GhostDPI\ghostdpi.log`), 🌙 **koyu/açık tema**, yüksek DPI ekran desteği.
 
-## Kurulum (son kullanıcı)
+## DPI yöntemleri
 
-`GhostDPI-Setup.exe` çalıştır → yol seç → kur. Kurulum servisi otomatik oluşturur.
-Masaüstündeki **GhostDPI** kısayolu paneli açar.
+Otomatik ayar önce kayıtlı yöntemi, sonra aşağıdaki sırayı dener; hiçbiri çalışmazsa aynı sırayı DNS yönlendirmesi olmadan tekrarlar.
 
-> SmartScreen uyarısı çıkarsa: "Ek bilgi → Yine de çalıştır". İmzasız derleme + WinDivert sürücüsü nedeniyle normaldir.
+| Sıra | Yöntem | goodbyedpi parametreleri |
+|---|---|---|
+| 1 | Standart - TTL 5 | `-5 --set-ttl 5` |
+| 2 | TTL 3 (Superonline alternatif) | `--set-ttl 3` |
+| 3 | Auto-TTL | `-5` |
+| 4 | Mod 9 (QUIC kapalı) | `-9` |
+| 5 | Wrong-SEQ (Superonline) | `-6` |
+| 6 | Wrong-Checksum | `-7` |
+| 7 | Wrong-SEQ + Checksum | `-8` |
+| 8 | Agresif (eski yöntem) | `-4 --set-ttl 5` |
+
+*Sadece Discord* kapsamında `--blacklist discord-blacklist.txt` eklenir. DNS yönlendirmesi örneğin Yandex için `--dns-addr 77.88.8.8 --dns-port 1253 --dnsv6-addr 2a02:6b8::feed:0ff --dnsv6-port 1253` olur.
+
+## Sorun giderme
+
+- **"Eksik dosya" / "goodbyedpi dosyaları bulunamadı"**: antivirüs WinDivert dosyalarını silmiş olabilir. GhostDPI'ı yeniden kur ve `C:\Program Files\GhostDPI` klasörünü antivirüs istisnalarına ekle.
+- **"Hiçbir yöntem Discord'u açamadı"**: o ağda engel IP düzeyinde olabilir (GoodbyeDPI bunu aşamaz). Başka bir ağda dene; olmazsa Ayarlar → **Tanılama Raporu** al ve issue aç.
+- **"goodbyedpi başlar başlamaz kapandı"**: başka bir DPI aracı (GoodbyeDPI, zapret) çalışıyor olabilir; kapatıp tekrar dene.
+- Komut satırı: `GhostDPI.exe --diag rapor.txt` tanılama raporu yazar. `GhostDPI.exe --selftest sonuc.txt` (panel kapalıyken) tüm yöntemleri bu ağda dener, hangilerinin çalıştığını yazar ve servisi eski haline getirir.
+
+## Nasıl çalışır
+
+Panel `goodbyedpi.exe`'yi **GhostDPI** adlı bir Windows servisi olarak yönetir (Win32 servis API'si ile). Her başlatmada servis komutu seçili yöntem, kapsam ve DNS ile karşılaştırılır, farklıysa güncellenir. Başarı ölçümü Discord uç noktalarına doğrudan TLS bağlantısıyla yapılır.
 
 ## Derleme (geliştirici)
 
-Gereksinimler: Windows 10/11 x64, .NET Framework 4.x (Windows'ta hazır), [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
-
-1. [goodbyedpi-0.2.3rc3-turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey) paketini indir
-2. `installer/GhostDPI.iss` içindeki `SrcDir` yolunu o klasöre çevir
-3. Derle:
+Gereksinimler: Windows 10/11 x64, [.NET SDK 10](https://dotnet.microsoft.com/download) (`winget install Microsoft.DotNet.SDK.10`), [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`). Uygulama .NET Framework 4.8'i hedefler (Windows'ta hazır).
 
 ```powershell
-.\build.ps1                 # exe + installer
-.\build.ps1 -SkipInstaller  # sadece exe
+.\build.ps1                 # derle + test + GoodbyeDPI indir (hash doğrulamalı) + kurulum paketi
+.\build.ps1 -SkipInstaller  # sadece derle + test
+dotnet test                 # testler
 ```
 
-Çıktılar: `bin\GhostDPI.exe`, `dist\GhostDPI-Setup.exe`
+Çıktılar: `src\GhostDpi\bin\Release\net48\GhostDPI.exe`, `dist\GhostDPI-Setup.exe`. Testler arayüzün dört ölçekte ekran görüntülerini `TestResults\screens` altına yazar. Canlı ağ testleri için `GHOSTDPI_LIVE=1`.
+
+Sürüm numarası tek yerde: `Directory.Build.props`. `v*` etiketi atılınca GitHub Actions kurulum paketini derleyip Release'i yayınlar.
 
 ## Proje yapısı
 
 ```
-src/         C# WinForms kaynak (panel uygulaması)
-scripts/     ikon üretici + servis kur/kaldır cmd'leri
-installer/   Inno Setup betiği
-assets/      üretilen ikon
-build.ps1    tek komut derleme
+src/GhostDpi/Core      saf mantık: yöntemler, DNS, ayarlar, otomatik ayar, kendini onarma
+src/GhostDpi/Net       TLS yoklama, DNS istemcisi
+src/GhostDpi/Platform  Windows servisi, görev zamanlayıcı, çakışma tespiti
+src/GhostDpi/Ui        pencereler
+tests/                 xUnit testleri
+installer/             Inno Setup betiği
+scripts/               ikon üretici, GoodbyeDPI indirici, kaldırma betiği
 ```
-
-## Nasıl çalışır
-
-Panel, `goodbyedpi.exe`'yi **GhostDPI** adlı bir Windows servisi olarak yönetir
-(`sc create/config/start/stop`). Mod değişince servis parametreleri yeniden yazılır:
-
-| Mod | Parametreler |
-|---|---|
-| Discord | `-5 --set-ttl 5 --blacklist discord-blacklist.txt --dns-addr 77.88.8.8 --dns-port 1253 ...` |
-| Genel | aynısı, blacklist'siz |
 
 ## Lisanslar
 
-GoodbyeDPI (Apache 2.0) ve WinDivert (LGPL/GPL) kendi lisanslarına tabidir - `licenses/` klasörü kurulumla birlikte gelir. Bu depo yalnızca arayüz ve paketleme kodunu içerir.
+GoodbyeDPI (Apache 2.0) ve WinDivert (LGPL/GPL) kendi lisanslarına tabidir; `licenses/` klasörü kurulumla birlikte gelir. Bu depo yalnızca arayüz ve paketleme kodunu içerir.

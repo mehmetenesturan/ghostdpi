@@ -1,47 +1,52 @@
 # GhostDPI build script
-# 1) Generates assets\ghostdpi.ico if missing
-# 2) Compiles src\*.cs -> bin\GhostDPI.exe (csc, .NET Framework 4.x)
-# 3) Builds installer\GhostDPI.iss -> dist\GhostDPI-Setup.exe (if Inno Setup is installed)
-param([switch]$SkipInstaller)
+#   .\build.ps1                 build, test, fetch GoodbyeDPI, build the installer
+#   .\build.ps1 -SkipTests      without tests
+#   .\build.ps1 -SkipInstaller  app and tests only
+# Output: src\GhostDpi\bin\Release\net48\GhostDPI.exe, dist\GhostDPI-Setup.exe
+param([switch]$SkipInstaller, [switch]$SkipTests)
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
+$dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+$dotnet = if ($dotnet) { $dotnet.Source } else { Join-Path $env:ProgramFiles 'dotnet\dotnet.exe' }
+if (-not (Test-Path $dotnet)) { throw '.NET SDK not found (winget install Microsoft.DotNet.SDK.10)' }
+
+[xml]$props = Get-Content (Join-Path $root 'Directory.Build.props')
+$version = $props.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+Write-Output "GhostDPI $version"
+
 # --- icon ---
 $icon = Join-Path $root 'assets\ghostdpi.ico'
 if (-not (Test-Path $icon)) {
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\gen-icon.ps1')
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\gen-icon.ps1') -OutPath $icon
 }
 
-# --- exe ---
-$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path $csc)) { throw ".NET Framework csc.exe not found: $csc" }
+# --- build ---
+& $dotnet build (Join-Path $root 'GhostDPI.sln') -c Release -nologo
+if ($LASTEXITCODE -ne 0) { throw "build failed ($LASTEXITCODE)" }
 
-$binDir = Join-Path $root 'bin'
-if (-not (Test-Path $binDir)) { New-Item -ItemType Directory $binDir | Out-Null }
+# --- test ---
+if (-not $SkipTests) {
+    & $dotnet test (Join-Path $root 'GhostDPI.sln') -c Release --no-build -nologo --logger "trx;LogFileName=results.trx" --results-directory (Join-Path $root 'TestResults')
+    if ($LASTEXITCODE -ne 0) { throw "tests failed ($LASTEXITCODE)" }
+}
 
-$sources = Get-ChildItem (Join-Path $root 'src') -Filter '*.cs' | ForEach-Object { $_.FullName }
-$outArg = '/out:' + (Join-Path $binDir 'GhostDPI.exe')
-$manifestArg = '/win32manifest:' + (Join-Path $root 'src\app.manifest')
-$iconArg = '/win32icon:' + $icon
-& $csc /nologo /target:winexe /codepage:65001 $outArg $manifestArg $iconArg /r:System.ServiceProcess.dll $sources
-if ($LASTEXITCODE -ne 0) { throw "csc build failed ($LASTEXITCODE)" }
-Write-Output "OK: bin\GhostDPI.exe"
-
-# --- installer ---
 if ($SkipInstaller) { return }
 
+# --- GoodbyeDPI binaries (pinned + hash-checked) ---
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\fetch-goodbyedpi.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'fetching GoodbyeDPI failed' }
+
+# --- installer ---
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
-    "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe",
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
     "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw 'Inno Setup 6 not found (winget install JRSoftware.InnoSetup)' }
 
-if (-not $iscc) {
-    Write-Warning 'Inno Setup not found, installer step skipped. (winget install JRSoftware.InnoSetup)'
-    return
-}
-
-& $iscc /Q (Join-Path $root 'installer\GhostDPI.iss')
-if ($LASTEXITCODE -ne 0) { throw "ISCC build failed ($LASTEXITCODE)" }
-Write-Output "OK: dist\GhostDPI-Setup.exe"
+& $iscc /Q "/DMyAppVersion=$version" (Join-Path $root 'installer\GhostDPI.iss')
+if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+$setup = Join-Path $root 'dist\GhostDPI-Setup.exe'
+Write-Output ("OK: dist\GhostDPI-Setup.exe  SHA256 " + (Get-FileHash $setup -Algorithm SHA256).Hash)

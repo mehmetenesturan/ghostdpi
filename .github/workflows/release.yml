@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check tag matches version
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          $version = $props.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $parts = $version.Split('.')
+          $display = if ($parts.Length -ge 3 -and $parts[2] -ne '0') { $version } else { "$($parts[0]).$($parts[1])" }
+          if ("v$display" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version v$display" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "display=$display" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: dotnet build GhostDPI.sln -c Release -nologo
+
+      - name: Test
+        run: dotnet test GhostDPI.sln -c Release --no-build -nologo
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          ./scripts/fetch-goodbyedpi.ps1
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DMyAppVersion=${{ steps.version.outputs.version }}" installer/GhostDPI.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Release notes
+        shell: pwsh
+        run: |
+          $changelog = Get-Content CHANGELOG.md -Raw -Encoding UTF8
+          $pattern = '(?ms)^## v' + [regex]::Escape('${{ steps.version.outputs.display }}') + '\b.*?(?=^## v|\z)'
+          $section = [regex]::Match($changelog, $pattern).Value.Trim()
+          if (-not $section) { throw 'No CHANGELOG entry for this version' }
+          $hash = (Get-FileHash dist/GhostDPI-Setup.exe -Algorithm SHA256).Hash
+          $notes = $section + "`n`n---`n**SHA256** ``GhostDPI-Setup.exe``: ``$hash``"
+          Set-Content -Path notes.md -Value $notes -Encoding UTF8
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/GhostDPI-Setup.exe --title "GhostDPI ${{ github.ref_name }}" --notes-file notes.md
