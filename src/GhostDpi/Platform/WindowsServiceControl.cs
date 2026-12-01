@@ -68,6 +68,7 @@ namespace GhostDpi
         private const int ErrorServiceAlreadyRunning = 1056;
         private const int ErrorServiceDoesNotExist = 1060;
         private const int ErrorServiceNotActive = 1062;
+        private const int ErrorServiceCannotAcceptControl = 1061;
         private const int ErrorServiceMarkedForDelete = 1072;
         private const int ErrorServiceSpecific = 1066;
 
@@ -179,6 +180,11 @@ namespace GhostDpi
             using (var scm = OpenManager(ScManagerConnect))
             using (var service = OpenExisting(scm, ServiceStart | ServiceQueryStatus, "Servis başlatılamadı"))
             {
+                // someone else may be starting or stopping it right now
+                if (WaitWhilePending(service, timeout) == 4)
+                {
+                    return;
+                }
                 if (!StartService(service, 0, null))
                 {
                     var error = Marshal.GetLastWin32Error();
@@ -214,11 +220,31 @@ namespace GhostDpi
             using (var scm = OpenManager(ScManagerConnect))
             using (var service = OpenExisting(scm, ServiceStop | ServiceQueryStatus, "Servis durdurulamadı"))
             {
+                // a pending start/stop (installer, Windows, an earlier timed-out stop) cannot take a STOP yet
+                if (WaitWhilePending(service, timeout) == 1)
+                {
+                    return;
+                }
                 var status = new ServiceStatus();
                 if (!ControlService(service, ServiceControlStop, ref status))
                 {
                     var error = Marshal.GetLastWin32Error();
-                    if (error != ErrorServiceNotActive)
+                    if (error == ErrorServiceCannotAcceptControl)
+                    {
+                        if (WaitWhilePending(service, timeout) == 1)
+                        {
+                            return;
+                        }
+                        if (!ControlService(service, ServiceControlStop, ref status))
+                        {
+                            error = Marshal.GetLastWin32Error();
+                            if (error != ErrorServiceNotActive)
+                            {
+                                throw ProtectionException.FromWin32(error, "Servis durdurulamadı");
+                            }
+                        }
+                    }
+                    else if (error != ErrorServiceNotActive)
                     {
                         throw ProtectionException.FromWin32(error, "Servis durdurulamadı");
                     }
@@ -341,6 +367,26 @@ namespace GhostDpi
                 throw ProtectionException.FromWin32(Marshal.GetLastWin32Error(), "Servis durumu okunamadı");
             }
             return status;
+        }
+
+        /// <summary>Waits while the service is in a *_PENDING state; returns the state it settled in.</summary>
+        private static uint WaitWhilePending(ScHandle service, TimeSpan timeout)
+        {
+            var watch = Stopwatch.StartNew();
+            while (true)
+            {
+                var state = QueryStatus(service).CurrentState;
+                if (!IsPending(state) || watch.Elapsed > timeout)
+                {
+                    return state;
+                }
+                Thread.Sleep(200);
+            }
+        }
+
+        internal static bool IsPending(uint state)
+        {
+            return state == 2 || state == 3 || state == 5 || state == 6;
         }
 
         internal static SvcState Map(uint state)

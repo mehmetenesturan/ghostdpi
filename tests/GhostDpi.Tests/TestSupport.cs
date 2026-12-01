@@ -421,9 +421,14 @@ namespace GhostDpi.Tests
     internal sealed class FakeDiscord : IDiscordDetector
     {
         public bool Open;
+        public Exception Failure;
 
         public bool IsRunning()
         {
+            if (Failure != null)
+            {
+                throw Failure;
+            }
             return Open;
         }
     }
@@ -533,6 +538,7 @@ namespace GhostDpi.Tests
                 TuneSettle = TimeSpan.Zero,
                 CheckUpdate = () => UpdateCheckResult.UpToDate("v3.1"),
                 CollectDiagnostics = ct => Task.FromResult(new DiagnosticsData { AppVersion = "3.1", Profile = "test" }),
+                NetworkFingerprint = () => Fingerprint,
             };
             Controller = new AppController(Services);
         }
@@ -545,6 +551,7 @@ namespace GhostDpi.Tests
         public FakeDiscord Discord { get; } = new FakeDiscord();
         public FakeConflicts Conflicts { get; } = new FakeConflicts();
         public FakeStartup Startup { get; } = new FakeStartup();
+        public string Fingerprint = "net1";
         public AppServices Services { get; }
         public AppController Controller { get; }
         public Settings Settings => Services.Settings;

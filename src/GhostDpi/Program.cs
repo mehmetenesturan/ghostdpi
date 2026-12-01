@@ -102,13 +102,7 @@ namespace GhostDpi
                 var controller = new AppController(services);
                 using (var form = new MainForm(controller, options.Tray))
                 {
-                    instance.ListenForShowRequests(() =>
-                    {
-                        if (form.IsHandleCreated && !form.IsDisposed)
-                        {
-                            form.BeginInvoke(new Action(form.RestoreFromTray));
-                        }
-                    });
+                    instance.ListenForShowRequests(() => form.PostToUi(form.RestoreFromTray));
                     Application.Run(form);
                 }
                 Logger.Append("panel closed");

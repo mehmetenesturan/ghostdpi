@@ -79,6 +79,28 @@ namespace GhostDpi
 
     internal static class NetworkInfo
     {
+        /// <summary>
+        /// Identifies the current network by its default gateways. NetworkAddressChanged also fires
+        /// for IPv6 address rotation, DHCP renewals and gateway-less virtual adapters (WSL, Hyper-V);
+        /// those leave this value unchanged, a real switch (Wi-Fi, cable, VPN, hotspot) changes it.
+        /// </summary>
+        public static string Fingerprint()
+        {
+            try
+            {
+                var gateways = NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == OperationalStatus.Up
+                        && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                    .SelectMany(n => n.GetIPProperties().GatewayAddresses.Select(g => n.Id + "/" + g.Address))
+                    .OrderBy(x => x, StringComparer.Ordinal);
+                return string.Join("|", gateways);
+            }
+            catch (NetworkInformationException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>True when some interface that is up has a global (routable) IPv6 address.</summary>
         public static bool HasGlobalIPv6()
         {

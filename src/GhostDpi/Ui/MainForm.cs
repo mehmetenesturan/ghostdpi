@@ -251,7 +251,8 @@ namespace GhostDpi
         private void StartLive()
         {
             _pollTimer.Interval = PollIntervalMs;
-            _pollTimer.Tick += (s, e) => RunUi(_controller.PollAsync);
+            // PollAsync never throws; it must not show dialogs from a timer either
+            _pollTimer.Tick += async (s, e) => await _controller.PollAsync();
             _pollTimer.Start();
             NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
             RunUi(async () =>
@@ -315,9 +316,27 @@ namespace GhostDpi
         private void OnNetworkAddressChanged(object sender, EventArgs e)
         {
             // raised on a thread-pool thread
-            if (IsHandleCreated && !IsDisposed)
+            PostToUi(_controller.OnNetworkChanged);
+        }
+
+        /// <summary>
+        /// Queues work on the UI thread from any thread. The window can be destroyed between the
+        /// check and the call (exit, shutdown); that must not crash the process.
+        /// </summary>
+        internal bool PostToUi(Action action)
+        {
+            if (!IsHandleCreated || IsDisposed)
             {
-                BeginInvoke(new Action(_controller.OnNetworkChanged));
+                return false;
+            }
+            try
+            {
+                BeginInvoke(action);
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is ObjectDisposedException)
+            {
+                return false;
             }
         }
 
@@ -423,7 +442,7 @@ namespace GhostDpi
             }
             if (InvokeRequired)
             {
-                BeginInvoke(new Action(Render));
+                PostToUi(Render);
             }
             else
             {
@@ -439,7 +458,7 @@ namespace GhostDpi
             }
             if (InvokeRequired)
             {
-                BeginInvoke(new Action(() => ShowBalloon(e.Title, e.Text, e.IsError)));
+                PostToUi(() => ShowBalloon(e.Title, e.Text, e.IsError));
             }
             else
             {

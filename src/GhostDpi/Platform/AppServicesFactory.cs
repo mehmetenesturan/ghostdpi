@@ -26,6 +26,7 @@ namespace GhostDpi
                 Discord = new DiscordDetector(),
                 Conflicts = conflicts,
                 Startup = StartupManager.CreateDefault(),
+                NetworkFingerprint = NetworkInfo.Fingerprint,
                 SanitizeReport = text => DiagnosticsReport.Sanitize(text, Environment.UserName,
                     Environment.MachineName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
             };
@@ -95,7 +96,8 @@ namespace GhostDpi
             }
             catch (InvalidOperationException)
             {
-                return "yüklü değil";
+                // WinDivert removes its driver service once nothing uses it
+                return "yüklü değil (koruma kapalıyken normal)";
             }
         }
     }

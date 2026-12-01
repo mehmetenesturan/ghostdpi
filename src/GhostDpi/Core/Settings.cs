@@ -67,6 +67,28 @@ namespace GhostDpi
 
         public ServiceProfile Profile => new ServiceProfile(Method, GeneralMode, Dns);
 
+        public Settings Clone()
+        {
+            var copy = new Settings();
+            copy.Assign(this);
+            return copy;
+        }
+
+        /// <summary>Copies every value from <paramref name="other"/> (used to roll back a failed change).</summary>
+        public void Assign(Settings other)
+        {
+            LightTheme = other.LightTheme;
+            GeneralMode = other.GeneralMode;
+            Policy = other.Policy;
+            PolicyStored = other.PolicyStored;
+            MethodId = other.MethodId;
+            MethodVerified = other.MethodVerified;
+            DnsChoice = other.DnsChoice;
+            DnsV4 = other.DnsV4;
+            DnsV6 = other.DnsV6;
+            SelfHeal = other.SelfHeal;
+        }
+
         public static Settings Load()
         {
             return Load(DefaultPath);

@@ -19,6 +19,18 @@ namespace GhostDpi
         /// <summary>Minimum time between two automatic re-tunes on the same network.</summary>
         public TimeSpan RetuneCooldown = TimeSpan.FromMinutes(30);
 
+        /// <summary>Even after a network change, never re-tune more often than this.</summary>
+        public TimeSpan MinRetuneGap = TimeSpan.FromMinutes(2);
+
+        /// <summary>A network change grants an early re-tune at most this often (flapping adapters).</summary>
+        public TimeSpan NetworkGrantInterval = TimeSpan.FromMinutes(5);
+
+        /// <summary>
+        /// How often to check, while nothing at all is reachable, whether the service itself is the cause
+        /// (its DNS redirect affects every lookup, not only Discord).
+        /// </summary>
+        public TimeSpan SelfCheckInterval = TimeSpan.FromMinutes(15);
+
         public int FailureThreshold = 2;
     }
 
@@ -51,6 +63,8 @@ namespace GhostDpi
         private readonly WatchdogOptions _options;
         private DateTime? _nextProbe;
         private DateTime? _lastRetune;
+        private DateTime? _lastNetworkGrant;
+        private DateTime? _lastSelfCheck;
         private bool _retuneAllowedByNetworkChange;
         private int _failures;
 
@@ -105,8 +119,32 @@ namespace GhostDpi
         public void NetworkChanged(DateTime now)
         {
             _failures = 0;
-            _retuneAllowedByNetworkChange = true;
-            _nextProbe = now + _options.NetworkSettleDelay;
+            _lastSelfCheck = null;
+            if (_lastNetworkGrant == null || now - _lastNetworkGrant.Value >= _options.NetworkGrantInterval)
+            {
+                _retuneAllowedByNetworkChange = true;
+                _lastNetworkGrant = now;
+            }
+            // bring the probe forward, never push it back (an adapter that keeps changing must not starve it)
+            var due = now + _options.NetworkSettleDelay;
+            if (_nextProbe == null || due < _nextProbe.Value)
+            {
+                _nextProbe = due;
+            }
+        }
+
+        /// <summary>
+        /// Nothing is reachable while protection runs: true when it is time to check whether
+        /// the service itself is blocking the internet (rate-limited; reset by a network change).
+        /// </summary>
+        public bool ShouldSelfCheck(DateTime now)
+        {
+            if (_lastSelfCheck != null && now - _lastSelfCheck.Value < _options.SelfCheckInterval)
+            {
+                return false;
+            }
+            _lastSelfCheck = now;
+            return true;
         }
 
         public HealAction ProbeCompleted(DateTime now, bool targetsOk, bool internetOk, bool healEnabled)
@@ -133,8 +171,10 @@ namespace GhostDpi
             }
 
             _nextProbe = now + _options.CheckInterval;
-            var cooledDown = _lastRetune == null || now - _lastRetune.Value >= _options.RetuneCooldown;
-            if (healEnabled && (_retuneAllowedByNetworkChange || cooledDown))
+            var sinceRetune = _lastRetune == null ? TimeSpan.MaxValue : now - _lastRetune.Value;
+            var cooledDown = sinceRetune >= _options.RetuneCooldown;
+            var networkGrant = _retuneAllowedByNetworkChange && sinceRetune >= _options.MinRetuneGap;
+            if (healEnabled && (networkGrant || cooledDown))
             {
                 _retuneAllowedByNetworkChange = false;
                 _lastRetune = now;

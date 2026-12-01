@@ -24,6 +24,9 @@ namespace GhostDpi
         public Func<UpdateCheckResult> CheckUpdate = UpdateChecker.Check;
         public Func<CancellationToken, Task<DiagnosticsData>> CollectDiagnostics;
         public Func<string, string> SanitizeReport = text => text;
+
+        /// <summary>Identifies the current network; null when unknown (every change then counts).</summary>
+        public Func<string> NetworkFingerprint = () => null;
     }
 
     internal enum ConflictChoice
@@ -44,6 +47,7 @@ namespace GhostDpi
     {
         public static readonly OperationResult Done = new OperationResult(true, null);
         public static readonly OperationResult Cancelled = new OperationResult(false, null);
+        public static readonly OperationResult Busy = new OperationResult(false, "Başka bir işlem sürüyor.");
 
         private OperationResult(bool ok, string message)
         {
@@ -89,7 +93,9 @@ namespace GhostDpi
 
     /// <summary>
     /// Application logic behind both windows and the tray. Runs on the UI thread;
-    /// blocking work goes to the thread pool. At most one operation runs at a time.
+    /// blocking work goes to the thread pool. At most one operation runs at a time:
+    /// an operation holds <see cref="IsBusy"/> from its first step (conflict check,
+    /// dialogs included) to its last, so timers and other buttons cannot interleave.
     /// </summary>
     internal sealed class AppController
     {
@@ -99,6 +105,7 @@ namespace GhostDpi
         private CancellationTokenSource _tuneCts;
         private bool _polling;
         private int _operation;
+        private string _networkFingerprint;
 
         public AppController(AppServices services)
         {
@@ -143,23 +150,35 @@ namespace GhostDpi
 
         public async Task InitializeAsync()
         {
+            _networkFingerprint = ReadFingerprint();
             await RefreshStateAsync();
-            if (!Settings.PolicyStored)
+            ServiceConfigInfo config = null;
+            try
+            {
+                config = await Task.Run(() => _s.Protection.ReadConfig());
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                Logger.Error("read service config", ex);
+            }
+
+            if (!Settings.PolicyStored && config != null && config.StartMode == ServiceStartMode.Automatic)
             {
                 // no stored choice: a service that already starts with Windows means "Boot"
-                try
-                {
-                    var config = await Task.Run(() => _s.Protection.ReadConfig());
-                    if (config != null && config.StartMode == ServiceStartMode.Automatic)
-                    {
-                        Settings.Policy = StartPolicy.Boot;
-                    }
-                }
-                catch (ProtectionException ex)
-                {
-                    Logger.Error("read service config", ex);
-                }
+                Settings.Policy = StartPolicy.Boot;
             }
+
+            // A tune interrupted by a crash, power loss or an upgrade can leave a trial method in the
+            // service. The settings are the truth; bring the service back in line with them.
+            if (config != null && Settings.MethodVerified
+                && !BinPathBuilder.Equivalent(config.BinaryPath, _s.Protection.ExpectedBinaryPath(Settings.Profile)))
+            {
+                Logger.Append("service command line differs from settings; re-applying");
+                var profile = Settings.Profile;
+                await RunOperationAsync("Ayarlar uygulanıyor...",
+                    () => ExecuteAsync(() => _s.Protection.Reconfigure(profile)));
+            }
+
             try
             {
                 await Task.Run(() => _s.Startup?.RepairIfNeeded());
@@ -190,7 +209,7 @@ namespace GhostDpi
             }
         }
 
-        /// <summary>Called every couple of seconds by the UI timer.</summary>
+        /// <summary>Called every couple of seconds by the UI timer. Never throws.</summary>
         public async Task PollAsync()
         {
             if (IsBusy || _polling)
@@ -235,14 +254,26 @@ namespace GhostDpi
                     await ProbeAsync();
                 }
             }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                // a timer must not turn one failure into a message box every two seconds
+                Logger.Error("poll", ex);
+            }
             finally
             {
                 _polling = false;
             }
         }
 
+        /// <summary>Windows reported an address change; only a different network counts.</summary>
         public void OnNetworkChanged()
         {
+            var fingerprint = ReadFingerprint();
+            if (fingerprint != null && fingerprint == _networkFingerprint)
+            {
+                return; // IPv6 address rotation, DHCP renewal, virtual adapters...
+            }
+            _networkFingerprint = fingerprint;
             if (ServiceState == SvcState.Running)
             {
                 Logger.Append("network changed");
@@ -268,50 +299,52 @@ namespace GhostDpi
 
         public async Task<OperationResult> StartAsync(bool interactive)
         {
-            if (IsBusy)
+            var result = await RunOperationAsync("Hazırlanıyor...", async () =>
             {
-                return OperationResult.Done;
-            }
-            if (!await ResolveConflictsAsync(interactive))
-            {
-                return OperationResult.Cancelled;
-            }
-            if (!Settings.MethodVerified)
-            {
-                return OperationResult.From(await TuneAsync(interactive ? TuneTrigger.User : TuneTrigger.Automatic));
-            }
-            var profile = Settings.Profile;
-            var bootStart = Settings.Policy == StartPolicy.Boot;
-            var result = await RunExclusiveAsync("Başlatılıyor...", () => _s.Protection.Start(profile, bootStart));
-            if (result.Ok)
-            {
-                _watchdog.ProtectionStarted(Now);
-            }
-            return result;
+                if (!await ResolveConflictsAsync(interactive))
+                {
+                    return OperationResult.Cancelled;
+                }
+                if (!Settings.MethodVerified)
+                {
+                    return OperationResult.From(await TuneAsync(interactive ? TuneTrigger.User : TuneTrigger.Automatic));
+                }
+                var profile = Settings.Profile;
+                var bootStart = Settings.Policy == StartPolicy.Boot;
+                BusyText = "Başlatılıyor...";
+                Raise();
+                var started = await ExecuteAsync(() => _s.Protection.Start(profile, bootStart));
+                if (started.Ok)
+                {
+                    _watchdog.ProtectionStarted(Now);
+                }
+                return started;
+            });
+            return result ?? OperationResult.Busy;
         }
 
         public async Task<OperationResult> StopAsync()
         {
-            var result = await RunExclusiveAsync("Durduruluyor...", () => _s.Protection.Stop());
-            if (result.Ok)
+            var result = await RunOperationAsync("Durduruluyor...", () => ExecuteAsync(() => _s.Protection.Stop()));
+            if (result != null && result.Ok)
             {
                 _watchdog.Reset();
             }
-            return result;
+            return result ?? OperationResult.Busy;
         }
 
-        /// <summary>User-requested auto-tune (main window first start, settings button).</summary>
+        /// <summary>User-requested auto-tune (settings button).</summary>
         public async Task<TuneResult> AutoTuneAsync()
         {
-            if (IsBusy)
+            var result = await RunOperationAsync("Hazırlanıyor...", async () =>
             {
-                return new TuneResult(TuneOutcome.Error, null, "Başka bir işlem sürüyor.", null);
-            }
-            if (!await ResolveConflictsAsync(true))
-            {
-                return new TuneResult(TuneOutcome.Cancelled, null, "İptal edildi.", null);
-            }
-            return await TuneAsync(TuneTrigger.User);
+                if (!await ResolveConflictsAsync(true))
+                {
+                    return new TuneResult(TuneOutcome.Cancelled, null, "İptal edildi.", null);
+                }
+                return await TuneAsync(TuneTrigger.User);
+            });
+            return result ?? new TuneResult(TuneOutcome.Error, null, OperationResult.Busy.Message, null);
         }
 
         public void CancelTuning()
@@ -319,101 +352,34 @@ namespace GhostDpi
             _tuneCts?.Cancel();
         }
 
-        private async Task<TuneResult> TuneAsync(TuneTrigger trigger)
-        {
-            if (IsBusy)
-            {
-                return new TuneResult(TuneOutcome.Error, null, "Başka bir işlem sürüyor.", null);
-            }
-            _tuneCts = new CancellationTokenSource();
-            IsBusy = true;
-            _operation++;
-            BusyText = "Otomatik ayarlanıyor...";
-            BusyDetail = trigger == TuneTrigger.Watchdog ? "Bağlantı koptu, yeni yöntem aranıyor" : "";
-            Raise();
-            Logger.Append("auto-tune started (" + trigger.ToString().ToLowerInvariant() + ")");
-
-            TuneResult result;
-            try
-            {
-                var tuner = new Tuner(_s.Protection, _s.Connectivity, _s.Dns, _s.TuneSettle, _s.Delay);
-                var progress = new InlineProgress<TuneProgress>(p =>
-                {
-                    BusyText = p.Total > 0 ? "Otomatik ayarlanıyor (" + p.Step + "/" + p.Total + ")" : "Otomatik ayarlanıyor...";
-                    BusyDetail = p.Text;
-                    Raise();
-                });
-                result = await tuner.RunAsync(new TuneRequest
-                {
-                    GeneralMode = Settings.GeneralMode,
-                    PreferredMethodId = Settings.MethodId,
-                    DnsChoice = Settings.DnsChoice,
-                    StartWithWindows = Settings.Policy == StartPolicy.Boot,
-                }, progress, _tuneCts.Token);
-            }
-            finally
-            {
-                _tuneCts.Dispose();
-                _tuneCts = null;
-                IsBusy = false;
-                BusyText = null;
-                BusyDetail = null;
-            }
-
-            Logger.Append("auto-tune finished: " + result.Outcome + (result.Profile == null ? "" : " - " + result.Profile.Describe()));
-            if (result.Success)
-            {
-                ApplyTunedProfile(result.Profile);
-                _watchdog.Verified(Now);
-            }
-            await ForceRefreshAsync();
-            return result;
-        }
-
-        private void ApplyTunedProfile(ServiceProfile profile)
-        {
-            Settings.MethodId = profile.Method.Id;
-            Settings.MethodVerified = true;
-            var choice = DnsCatalog.NormalizeChoice(Settings.DnsChoice);
-            if (choice == DnsCatalog.Auto)
-            {
-                Settings.DnsV4 = profile.Dns.V4?.Id ?? DnsCatalog.Off;
-                Settings.DnsV6 = profile.Dns.V6?.Id ?? DnsCatalog.Off;
-            }
-            else if (choice != DnsCatalog.Off && profile.Dns.IsNone)
-            {
-                // the chosen resolver was the problem; keep settings in line with what actually runs
-                Settings.DnsChoice = DnsCatalog.Off;
-            }
-            Save();
-        }
-
         // ---------- settings ----------
 
-        public async Task<OperationResult> SetScopeAsync(bool generalMode)
+        public Task<OperationResult> SetScopeAsync(bool generalMode)
         {
-            if (IsBusy || Settings.GeneralMode == generalMode)
+            if (Settings.GeneralMode == generalMode)
             {
-                return OperationResult.Done;
+                return Task.FromResult(OperationResult.Done);
             }
-            Settings.GeneralMode = generalMode;
-            Save();
-            var profile = Settings.Profile;
-            return await RunExclusiveAsync("Kapsam uygulanıyor...", () => _s.Protection.Reconfigure(profile));
+            return ChangeSettingsAsync("Kapsam uygulanıyor...", s =>
+            {
+                s.GeneralMode = generalMode;
+                return Task.CompletedTask;
+            });
         }
 
         public async Task<OperationResult> SetMethodAsync(string methodId)
         {
             var method = MethodCatalog.Find(methodId);
-            if (IsBusy || method == null || (method.Id == Settings.MethodId && Settings.MethodVerified))
+            if (method == null || (method.Id == Settings.MethodId && Settings.MethodVerified))
             {
                 return OperationResult.Done;
             }
-            Settings.MethodId = method.Id;
-            Settings.MethodVerified = true;
-            Save();
-            var profile = Settings.Profile;
-            var result = await RunExclusiveAsync("Yöntem uygulanıyor...", () => _s.Protection.Reconfigure(profile));
+            var result = await ChangeSettingsAsync("Yöntem uygulanıyor...", s =>
+            {
+                s.MethodId = method.Id;
+                s.MethodVerified = true;
+                return Task.CompletedTask;
+            });
             if (result.Ok && ServiceState == SvcState.Running)
             {
                 _watchdog.ProtectionStarted(Now); // check the new method soon
@@ -421,40 +387,39 @@ namespace GhostDpi
             return result;
         }
 
-        public async Task<OperationResult> SetDnsAsync(string choice)
+        public Task<OperationResult> SetDnsAsync(string choice)
         {
             var normalized = DnsCatalog.NormalizeChoice(choice);
-            if (IsBusy || normalized == DnsCatalog.NormalizeChoice(Settings.DnsChoice))
+            if (normalized == DnsCatalog.NormalizeChoice(Settings.DnsChoice))
             {
-                return OperationResult.Done;
+                return Task.FromResult(OperationResult.Done);
             }
-            return await RunExclusiveAsync("DNS ayarlanıyor...", async () =>
+            return ChangeSettingsAsync("DNS ayarlanıyor...", async s =>
             {
-                Settings.DnsChoice = normalized;
+                s.DnsChoice = normalized;
                 if (normalized == DnsCatalog.Auto)
                 {
                     var selection = await _s.Dns.SelectAsync(DnsCatalog.Auto, CancellationToken.None);
-                    Settings.DnsV4 = selection.V4?.Id ?? DnsCatalog.Off;
-                    Settings.DnsV6 = selection.V6?.Id ?? DnsCatalog.Off;
+                    s.DnsV4 = selection.V4?.Id ?? DnsCatalog.Off;
+                    s.DnsV6 = selection.V6?.Id ?? DnsCatalog.Off;
                 }
-                Save();
-                var profile = Settings.Profile;
-                await Task.Run(() => _s.Protection.Reconfigure(profile));
             });
         }
 
         public async Task<OperationResult> SetPolicyAsync(StartPolicy policy)
         {
-            if (IsBusy || (policy == Settings.Policy && Settings.PolicyStored))
+            if (policy == Settings.Policy && Settings.PolicyStored)
             {
                 return OperationResult.Done;
             }
-            Settings.Policy = policy;
-            Settings.PolicyStored = true;
-            Save();
+            var result = await ChangeSettingsAsync("Ayarlanıyor...", s =>
+            {
+                s.Policy = policy;
+                s.PolicyStored = true;
+                return Task.CompletedTask;
+            }, () => Task.Run(() => _s.Protection.SetStartWithWindows(policy == StartPolicy.Boot)));
             _discordWatcher.Reset();
-            return await RunExclusiveAsync("Ayarlanıyor...",
-                () => _s.Protection.SetStartWithWindows(policy == StartPolicy.Boot));
+            return result;
         }
 
         public void SetSelfHeal(bool enabled)
@@ -508,12 +473,12 @@ namespace GhostDpi
 
         public async Task<OperationResult> RemoveServiceAsync()
         {
-            var result = await RunExclusiveAsync("Servis kaldırılıyor...", () => _s.Protection.Remove());
-            if (result.Ok)
+            var result = await RunOperationAsync("Servis kaldırılıyor...", () => ExecuteAsync(() => _s.Protection.Remove()));
+            if (result != null && result.Ok)
             {
                 _watchdog.Reset();
             }
-            return result;
+            return result ?? OperationResult.Busy;
         }
 
         // ---------- tools ----------
@@ -538,7 +503,7 @@ namespace GhostDpi
             return _s.SanitizeReport(DiagnosticsReport.Render(data));
         }
 
-        // ---------- internals ----------
+        // ---------- watchdog ----------
 
         private async Task ProbeAsync()
         {
@@ -564,6 +529,11 @@ namespace GhostDpi
                 return; // the user did something meanwhile; this result is stale
             }
 
+            if (!targets.Ok && !internetOk && _watchdog.ShouldSelfCheck(Now) && await StopIfBreakingInternetAsync())
+            {
+                return;
+            }
+
             var wasDegraded = Degraded;
             var action = _watchdog.ProbeCompleted(Now, targets.Ok, internetOk, Settings.SelfHeal);
             if (action != HealAction.Healthy)
@@ -573,7 +543,11 @@ namespace GhostDpi
             if (action == HealAction.Retune)
             {
                 Notify("Bağlantı koptu", "Discord'a ulaşılamıyor; yeni yöntem aranıyor...", false);
-                var result = await TuneAsync(TuneTrigger.Watchdog);
+                var result = await RunOperationAsync("Otomatik ayarlanıyor...", () => TuneAsync(TuneTrigger.Watchdog));
+                if (result == null)
+                {
+                    return;
+                }
                 _watchdog.RetuneCompleted(Now, result.Success);
                 if (result.Success)
                 {
@@ -597,90 +571,280 @@ namespace GhostDpi
             }
         }
 
+        /// <summary>
+        /// goodbyedpi redirects every DNS query, not only Discord's. On a network that blocks the
+        /// resolver's port (hotels, offices, some mobile operators) protection takes the whole
+        /// internet down. Check without the service; if that fixes it, keep it off or re-tune.
+        /// </summary>
+        /// <returns>True when the service was the cause and has been dealt with.</returns>
+        private async Task<bool> StopIfBreakingInternetAsync()
+        {
+            var guilty = await RunOperationAsync("Bağlantı denetleniyor...", async () =>
+            {
+                var snapshot = await Task.Run(() => _s.Protection.Snapshot());
+                await Task.Run(() => _s.Protection.Stop());
+                var bare = await _s.Connectivity.CheckBaselineAsync(CancellationToken.None);
+                if (!bare.Ok)
+                {
+                    await Task.Run(() => _s.Protection.Restore(snapshot)); // really offline: put it back
+                    return false;
+                }
+                return true;
+            }, false);
+            if (!guilty)
+            {
+                return false;
+            }
+
+            Logger.Append("protection was blocking the internet on this network; stopped");
+            _watchdog.Reset();
+            if (!Settings.SelfHeal)
+            {
+                Notify("Koruma durduruldu",
+                    "GhostDPI bu ağda internet bağlantısını engelliyordu. Ayarlar'dan Otomatik Ayarla'yı dene.", true);
+                return true;
+            }
+
+            Notify("Koruma bu ağda interneti engelliyordu", "Bu ağa uygun yöntem aranıyor...", true);
+            var result = await RunOperationAsync("Otomatik ayarlanıyor...", () => TuneAsync(TuneTrigger.Watchdog));
+            if (result != null && result.Success)
+            {
+                Notify("Yöntem değiştirildi", result.Profile.Describe(), false);
+            }
+            else if (result != null && result.Outcome != TuneOutcome.Cancelled)
+            {
+                Notify("Koruma kapalı",
+                    "Bu ağda çalışan bir yöntem bulunamadı; internetin çalışsın diye koruma kapalı bırakıldı.", true);
+            }
+            return true;
+        }
+
+        // ---------- operation plumbing ----------
+
+        /// <summary>Runs <paramref name="body"/> as the one current operation; default(T) if another one runs.</summary>
+        private async Task<T> RunOperationAsync<T>(string text, Func<Task<T>> body, T busyResult = default(T))
+        {
+            if (IsBusy)
+            {
+                return busyResult;
+            }
+            IsBusy = true;
+            var operation = ++_operation;
+            BusyText = text;
+            BusyDetail = null;
+            Raise();
+            try
+            {
+                return await body();
+            }
+            finally
+            {
+                IsBusy = false;
+                BusyText = null;
+                BusyDetail = null;
+                await RefreshAfterAsync(operation);
+            }
+        }
+
+        /// <summary>Blocking service work on the thread pool; failures become a readable result.</summary>
+        private async Task<OperationResult> ExecuteAsync(Action work)
+        {
+            try
+            {
+                await Task.Run(work);
+                return OperationResult.Done;
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                Logger.Error(BusyText ?? "operation", ex);
+                return OperationResult.Fail(ErrorText.ForException(ex));
+            }
+        }
+
+        /// <summary>
+        /// Changes settings and applies them to the service. On failure both the settings and the
+        /// service go back to how they were, so a broken choice is never remembered as working.
+        /// </summary>
+        private async Task<OperationResult> ChangeSettingsAsync(string text, Func<Settings, Task> change, Func<Task> apply = null)
+        {
+            var result = await RunOperationAsync(text, async () =>
+            {
+                var previous = Settings.Clone();
+                ProtectionSnapshot snapshot = null;
+                try
+                {
+                    snapshot = await Task.Run(() => _s.Protection.Snapshot());
+                    await change(Settings);
+                    var profile = Settings.Profile;
+                    if (apply != null)
+                    {
+                        await apply();
+                    }
+                    else
+                    {
+                        await Task.Run(() => _s.Protection.Reconfigure(profile));
+                    }
+                    Save();
+                    return OperationResult.Done;
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    Logger.Error(text, ex);
+                    Settings.Assign(previous);
+                    if (snapshot != null)
+                    {
+                        try
+                        {
+                            await Task.Run(() => _s.Protection.Restore(snapshot));
+                        }
+                        catch (Exception restoreError) when (IsRecoverable(restoreError))
+                        {
+                            Logger.Error("restore after failed change", restoreError);
+                        }
+                    }
+                    return OperationResult.Fail(ErrorText.ForException(ex));
+                }
+            });
+            return result ?? OperationResult.Busy;
+        }
+
+        /// <summary>Must run inside an operation.</summary>
+        private async Task<TuneResult> TuneAsync(TuneTrigger trigger)
+        {
+            _tuneCts = new CancellationTokenSource();
+            BusyText = "Otomatik ayarlanıyor...";
+            BusyDetail = trigger == TuneTrigger.Watchdog ? "Bağlantı koptu, yeni yöntem aranıyor" : "";
+            Raise();
+            Logger.Append("auto-tune started (" + trigger.ToString().ToLowerInvariant() + ")");
+
+            TuneResult result;
+            try
+            {
+                var tuner = new Tuner(_s.Protection, _s.Connectivity, _s.Dns, _s.TuneSettle, _s.Delay);
+                var progress = new InlineProgress<TuneProgress>(p =>
+                {
+                    BusyText = p.Total > 0 ? "Otomatik ayarlanıyor (" + p.Step + "/" + p.Total + ")" : "Otomatik ayarlanıyor...";
+                    BusyDetail = p.Text;
+                    Raise();
+                });
+                result = await tuner.RunAsync(new TuneRequest
+                {
+                    GeneralMode = Settings.GeneralMode,
+                    PreferredMethodId = Settings.MethodId,
+                    DnsChoice = Settings.DnsChoice,
+                    StartWithWindows = Settings.Policy == StartPolicy.Boot,
+                }, progress, _tuneCts.Token);
+            }
+            finally
+            {
+                _tuneCts.Dispose();
+                _tuneCts = null;
+            }
+
+            Logger.Append("auto-tune finished: " + result.Outcome + (result.Profile == null ? "" : " - " + result.Profile.Describe()));
+            if (result.Success)
+            {
+                ApplyTunedProfile(result.Profile);
+                _watchdog.Verified(Now);
+            }
+            return result;
+        }
+
+        private void ApplyTunedProfile(ServiceProfile profile)
+        {
+            Settings.MethodId = profile.Method.Id;
+            Settings.MethodVerified = true;
+            var choice = DnsCatalog.NormalizeChoice(Settings.DnsChoice);
+            if (choice == DnsCatalog.Auto)
+            {
+                Settings.DnsV4 = profile.Dns.V4?.Id ?? DnsCatalog.Off;
+                Settings.DnsV6 = profile.Dns.V6?.Id ?? DnsCatalog.Off;
+            }
+            else if (choice != DnsCatalog.Off && profile.Dns.IsNone)
+            {
+                // the chosen resolver was the problem; keep settings in line with what actually runs
+                Settings.DnsChoice = DnsCatalog.Off;
+            }
+            Save();
+        }
+
+        /// <summary>Must run inside an operation. False when the user cancelled.</summary>
         private async Task<bool> ResolveConflictsAsync(bool interactive)
         {
             if (_s.Conflicts == null)
             {
                 return true;
             }
-            IsBusy = true;
-            BusyText = "Hazırlanıyor...";
-            Raise();
             IReadOnlyList<ConflictInfo> conflicts;
             try
             {
                 conflicts = await Task.Run(() => _s.Conflicts.Find());
             }
-            finally
+            catch (Exception ex) when (IsRecoverable(ex))
             {
-                IsBusy = false;
-                BusyText = null;
+                Logger.Error("conflict scan", ex);
+                return true;
             }
             if (conflicts.Count == 0)
             {
                 return true;
             }
             Logger.Append("conflicts: " + string.Join(", ", conflicts));
+            // the operation stays busy while the dialog is open, so the timer cannot start anything meanwhile
             var choice = interactive && ConflictPrompt != null ? ConflictPrompt(conflicts) : ConflictChoice.Continue;
             if (choice == ConflictChoice.Cancel)
             {
-                Raise();
                 return false;
             }
             if (choice == ConflictChoice.StopThem)
             {
-                await RunExclusiveAsync("Diğer araçlar durduruluyor...", () => _s.Conflicts.Resolve(conflicts));
+                BusyText = "Diğer araçlar durduruluyor...";
+                Raise();
+                try
+                {
+                    await Task.Run(() => _s.Conflicts.Resolve(conflicts));
+                    var remaining = await Task.Run(() => _s.Conflicts.Find());
+                    if (remaining.Count > 0)
+                    {
+                        Logger.Append("conflicts still running: " + string.Join(", ", remaining));
+                    }
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    Logger.Error("conflict stop", ex);
+                }
             }
             return true;
         }
 
-        private Task<OperationResult> RunExclusiveAsync(string text, Action work)
-        {
-            return RunExclusiveAsync(text, () => Task.Run(work));
-        }
-
-        private async Task<OperationResult> RunExclusiveAsync(string text, Func<Task> work)
-        {
-            if (IsBusy)
-            {
-                return OperationResult.Fail("Başka bir işlem sürüyor.");
-            }
-            IsBusy = true;
-            _operation++;
-            BusyText = text;
-            BusyDetail = null;
-            Raise();
-            OperationResult result;
-            try
-            {
-                await work();
-                result = OperationResult.Done;
-            }
-            catch (Exception ex) when (IsRecoverable(ex))
-            {
-                Logger.Error(text, ex);
-                result = OperationResult.Fail(ErrorText.ForException(ex));
-            }
-            finally
-            {
-                IsBusy = false;
-                BusyText = null;
-            }
-            await ForceRefreshAsync();
-            return result;
-        }
-
-        private async Task ForceRefreshAsync()
+        private async Task RefreshAfterAsync(int operation)
         {
             try
             {
-                ServiceState = await Task.Run(() => _s.Protection.State);
+                var state = await Task.Run(() => _s.Protection.State);
+                if (operation == _operation && !IsBusy)
+                {
+                    ServiceState = state; // a newer operation's own refresh wins otherwise
+                }
             }
             catch (Exception ex) when (IsRecoverable(ex))
             {
                 Logger.Error("refresh state", ex);
             }
             Raise();
+        }
+
+        private string ReadFingerprint()
+        {
+            try
+            {
+                return _s.NetworkFingerprint?.Invoke();
+            }
+            catch (Exception ex) when (IsRecoverable(ex))
+            {
+                Logger.Error("network fingerprint", ex);
+                return null;
+            }
         }
 
         private void Save()

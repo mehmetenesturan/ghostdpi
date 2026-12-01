@@ -7,6 +7,7 @@
 - **DNS yedeği:** Yandex'e ulaşılamazsa OpenDNS, Quad9 ya da AdGuard otomatik seçilir; hiçbiri çalışmazsa yöntemler DNS yönlendirmesi olmadan da denenir. Ayarlardan elle de seçilebilir.
 - **Doğru ölçüm:** Bağlantı testi artık discord.com, gateway.discord.gg ve cdn.discordapp.com'a TLS el sıkışmasıyla bakıyor. Önbellek ve proxy yüzünden "çalışıyor" ya da "çalışmıyor" diye yanılmıyor.
 - İnternet hiç yoksa yöntemler boşuna denenmiyor; "Tüm internet" modunda diğer siteleri bozan yöntem seçilmiyor.
+- DNS yönlendirmesini engelleyen bir ağda (otel, iş yeri, bazı mobil operatörler) koruma tüm interneti bozarsa bu fark ediliyor: uygun yöntem DNS'siz yeniden bulunuyor, bulunamazsa internet çalışsın diye koruma kapatılıyor.
 
 ### Yeni özellikler
 - **Kendini onarma:** Koruma açıkken bağlantı koparsa ya da ağ değişirse (ev/iş/mobil) çalışan yöntem kendiliğinden yeniden bulunur ve bildirim gösterilir. Ayarlardan kapatılabilir.
