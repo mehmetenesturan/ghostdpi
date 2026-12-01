@@ -67,13 +67,16 @@ namespace GhostDpi.Tests
                 using (var form = new MainForm(h.Controller, false, false, scale))
                 {
                     form.CreateControl();
-                    Assert.Equal(new Size((int)Math.Round(MainForm.LogicalWidth * scale), (int)Math.Round(MainForm.LogicalHeight * scale)),
+                    // on a small screen the factor is reduced so the whole window stays visible
+                    var factor = form.ScaleFactor;
+                    Assert.InRange(factor, UiScale.MinimumFactor, scale);
+                    Assert.Equal(new Size((int)Math.Round(MainForm.LogicalWidth * factor), (int)Math.Round(MainForm.LogicalHeight * factor)),
                         form.ClientSize);
                     form.ShowUpdate("v3.2", "https://github.com/mehmetenesturan/ghostdpi/releases/latest");
                     foreach (var state in MainStates())
                     {
                         form.RenderState(state.Value);
-                        CheckLayout(form, scale);
+                        CheckLayout(form, factor);
                         Save(form, "main", scale, light, state.Key);
                     }
                 }
@@ -90,7 +93,8 @@ namespace GhostDpi.Tests
                 using (var form = new SettingsForm(h.Controller, light ? Theme.Light : Theme.Dark, scale, false))
                 {
                     form.CreateControl();
-                    CheckLayout(form, scale);
+                    Assert.InRange(form.ScaleFactor, UiScale.MinimumFactor, scale);
+                    CheckLayout(form, form.ScaleFactor);
                     Save(form, "settings", scale, light, "default");
                 }
             });
@@ -552,6 +556,36 @@ namespace GhostDpi.Tests
                     Assert.NotEqual(0, bitmap.GetPixel(size / 2, size / 2 - (int)(6.5 * size / 44.0)).A);
                 }
             }
+        }
+
+        [Theory]
+        [InlineData(1.25f, 1366, 728, 1.25f, false)] // 1366x768 laptop: 720+chrome does not fit at 125%
+        [InlineData(1.0f, 1366, 728, 1.0f, true)]
+        [InlineData(2.0f, 2560, 1400, 2.0f, true)]   // 1440p at 200% fits
+        [InlineData(1.5f, 1024, 738, 1.5f, false)]   // CI runner screen
+        [InlineData(3.0f, 800, 560, 1f, false)]      // tiny screen: floor
+        public void ScaleIsReducedOnlyWhenTheWindowWouldNotFit(float desired, int width, int height, float max, bool unchanged)
+        {
+            var chrome = new Size(16, 60);
+            var logical = new Size(MainForm.LogicalWidth, MainForm.LogicalHeight);
+            var factor = UiScale.Fit(desired, logical, new Size(width, height), chrome);
+            Assert.True(factor <= max + 0.0001f);
+            Assert.True(factor >= UiScale.MinimumFactor);
+            if (unchanged)
+            {
+                Assert.Equal(desired, factor);
+            }
+            else if (factor > UiScale.MinimumFactor)
+            {
+                Assert.True(logical.Height * factor + chrome.Height <= height + 0.5f, "window must fit: " + factor);
+            }
+        }
+
+        [Fact]
+        public void FitIgnoresAnUnknownScreen()
+        {
+            Assert.Equal(1.5f, UiScale.Fit(1.5f, new Size(400, 576), Size.Empty, new Size(16, 60)));
+            Assert.Equal(1f, UiScale.Fit(0f, new Size(400, 576), new Size(4000, 4000), new Size(16, 60)));
         }
 
         [Fact]

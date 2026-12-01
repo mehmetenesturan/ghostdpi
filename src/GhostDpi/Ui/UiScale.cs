@@ -35,6 +35,41 @@ namespace GhostDpi
             }
         }
 
+        /// <summary>Never shrink below this, even on tiny screens (text would become unreadable).</summary>
+        public const float MinimumFactor = 0.75f;
+
+        /// <summary>
+        /// The desired factor, reduced if the window would not fit the screen it opens on
+        /// (e.g. a 1366x768 laptop at 125%); Windows would otherwise clip the bottom of the window.
+        /// </summary>
+        public static float FitToScreen(float desired, int logicalWidth, int logicalHeight)
+        {
+            Rectangle area;
+            try
+            {
+                area = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
+            {
+                return desired;
+            }
+            var frame = System.Windows.Forms.SystemInformation.FrameBorderSize;
+            var chrome = new Size(frame.Width * 2 + 16,
+                System.Windows.Forms.SystemInformation.CaptionHeight + frame.Height * 2 + 16);
+            return Fit(desired, new Size(logicalWidth, logicalHeight), area.Size, chrome);
+        }
+
+        internal static float Fit(float desired, Size logical, Size available, Size chrome)
+        {
+            if (available.Width <= 0 || available.Height <= 0)
+            {
+                return desired;
+            }
+            var byWidth = (available.Width - chrome.Width) / (float)logical.Width;
+            var byHeight = (available.Height - chrome.Height) / (float)logical.Height;
+            return Math.Max(MinimumFactor, Math.Min(desired <= 0 ? 1f : desired, Math.Min(byWidth, byHeight)));
+        }
+
         public int S(int value)
         {
             return (int)Math.Round(value * Factor);

@@ -21,7 +21,7 @@
 - Otomatik ayar başarısız olunca servis çalışmayan son yöntemle açık kalıyordu. Artık eski haline döner.
 - "Discord açılınca başlat" açıkken STOP'a basınca koruma 2 saniye sonra kendiliğinden yeniden açılıyordu.
 - Güncelleme sırasında servis silinip varsayılan ayarla yeniden kuruluyordu; seçtiğin yöntem korunur, koruma açıksa güncellemeden sonra yine açık olur.
-- %125 ve üzeri ekran ölçeğinde yazılar kırpılıyordu.
+- %125 ve üzeri ekran ölçeğinde yazılar kırpılıyordu; küçük ekranlarda (ör. 1366×768) pencere artık ekrana sığacak kadar küçülüyor.
 - Program iki kez açılınca iki tepsi simgesi oluşuyordu.
 - Güncelleme kontrolü ağ hatasında "Güncelsin" diyordu.
 - Hata mesajları anlaşılır Türkçe açıklamalar oldu (ör. antivirüsün sildiği dosyalar).

@@ -51,7 +51,7 @@ namespace GhostDpi
         {
             _controller = controller ?? throw new ArgumentNullException(nameof(controller));
             _theme = theme ?? Theme.Dark;
-            _ui = new UiScale(scale);
+            _ui = new UiScale(UiScale.FitToScreen(scale, LogicalWidth, LogicalHeight));
             _live = live;
 
             BuildWindow();
@@ -68,6 +68,8 @@ namespace GhostDpi
         }
 
         internal string ResultText => _result.Text;
+
+        internal float ScaleFactor => _ui.Factor;
 
         // ---------- UI construction ----------
 

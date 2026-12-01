@@ -54,7 +54,7 @@ namespace GhostDpi
             _controller = controller ?? throw new ArgumentNullException(nameof(controller));
             _startInTray = startInTray;
             _live = live;
-            _ui = new UiScale(scale ?? UiScale.SystemFactor());
+            _ui = new UiScale(UiScale.FitToScreen(scale ?? UiScale.SystemFactor(), LogicalWidth, LogicalHeight));
             _theme = controller.Settings.LightTheme ? Theme.Light : Theme.Dark;
 
             BuildWindow();
