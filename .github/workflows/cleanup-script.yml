@@ -1,10 +1,10 @@
-name: Clean install script
+name: Cleanup script
 
 # Keeps the README download link (releases/latest/download/...) up to date without a new version.
 on:
   push:
     branches: [master]
-    paths: ['tools/GhostDPI-Temiz-Kurulum.cmd']
+    paths: ['tools/GhostDPI-Temizlik.cmd']
   workflow_dispatch:
 
 permissions:
@@ -21,4 +21,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$(gh release view --json tagName --jq .tagName)
-          gh release upload "$tag" tools/GhostDPI-Temiz-Kurulum.cmd --clobber
+          gh release upload "$tag" tools/GhostDPI-Temizlik.cmd --clobber
+          # replaced by GhostDPI-Temizlik.cmd, which does not install anything
+          gh release delete-asset "$tag" GhostDPI-Temiz-Kurulum.cmd --yes || true

@@ -1,21 +1,21 @@
 @echo off
 rem ============================================================================
-rem  GhostDPI - Temiz Kurulum
+rem  GhostDPI - Temizlik
 rem
 rem  Ne yapar:
 rem    1. Eski GoodbyeDPI'i tamamen kaldirir (servis, WinDivert surucusu,
 rem       baslangic kayitlari, goodbyedpi klasorleri).
-rem    2. Onceden kurulmus bir GhostDPI varsa onu da ayarlariyla birlikte kaldirir.
-rem    3. GhostDPI-Setup.exe ile GhostDPI'i sifirdan kurar ve paneli acar.
+rem    2. Kurulu bir GhostDPI varsa onu da ayarlariyla birlikte kaldirir.
+rem
+rem  Hicbir sey kurmaz. GhostDPI'i kurmak icin sonra GhostDPI-Setup.exe'yi calistir.
 rem
 rem  Kullanim:
-rem    Bu dosyayi GhostDPI-Setup.exe ile ayni klasore koy (Indirilenler de olur)
-rem    ve cift tikla. Once ne buldugunu gosterir, onay vermeden hicbir sey silmez.
+rem    Cift tikla. Once ne buldugunu gosterir, onay vermeden hicbir sey silmez.
 rem
-rem    Sadece ne bulundugunu gormek icin:  GhostDPI-Temiz-Kurulum.cmd /test
+rem    Sadece ne bulundugunu gormek icin:  GhostDPI-Temizlik.cmd /test
 rem ============================================================================
 setlocal
-title GhostDPI - Temiz Kurulum
+title GhostDPI - Temizlik
 set "GDPI_SELF=%~f0"
 set "GDPI_DRYRUN="
 if /i "%~1"=="/test" set "GDPI_DRYRUN=1"
@@ -65,7 +65,7 @@ $AnyRx    = 'goodbye[\s._-]*dpi|ghostdpi'    # görev / başlangıç kaydı eşl
 $DirRx    = 'goodbye[\s._-]*dpi'             # tümüyle silinebilecek klasör adı
 $SvcRoot  = 'HKLM:\SYSTEM\CurrentControlSet\Services'
 $GhostKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7F3A9C41-5D2B-4E8F-9A17-C6B0D4E52A88}_is1'
-$LogFile  = Join-Path $SelfDir 'GhostDPI-Temiz-Kurulum.log'
+$LogFile  = Join-Path $SelfDir 'GhostDPI-Temizlik.log'
 $Warnings = New-Object System.Collections.ArrayList
 $Flags    = @{ Reboot = $false }
 
@@ -187,6 +187,7 @@ function Get-DownloadsDir {
     return $dir
 }
 
+# Kurulum dosyası silinecek bir klasörün içindeyse o klasörü korumak için yerini bulur.
 # Önce script'in yanına, sonra İndirilenler ve Masaüstü'ne bakar.
 function Find-Setup {
     $places = @($SelfDir, (Get-DownloadsDir), (Join-Path $env:USERPROFILE 'Downloads'), [Environment]::GetFolderPath('Desktop'))
@@ -221,7 +222,7 @@ function Find-GoodbyeDirs {
     }
 }
 
-# Yalnızca programın kendisini bekler; kurulumun açtığı panel gibi alt işlemleri beklemez.
+# Yalnızca programın kendisini bekler, alt işlemlerini beklemez.
 function Invoke-AndWait([string]$File, [string]$ArgLine) {
     if ($ArgLine) { $proc = Start-Process -FilePath $File -ArgumentList $ArgLine -PassThru -ErrorAction Stop }
     else          { $proc = Start-Process -FilePath $File -PassThru -ErrorAction Stop }
@@ -233,8 +234,8 @@ function Invoke-AndWait([string]$File, [string]$ArgLine) {
 # --------------------------------- tarama -----------------------------------
 
 Write-Host ''
-Write-Host '  GhostDPI - Temiz Kurulum' -ForegroundColor White
-Write-Host '  ------------------------'
+Write-Host '  GhostDPI - Temizlik' -ForegroundColor White
+Write-Host '  -------------------'
 if ($DryRun) { Write-Host '  TEST MODU: hiçbir şey değiştirilmeyecek.' -ForegroundColor Yellow }
 else { try { Start-Transcript -LiteralPath $LogFile -Force | Out-Null } catch {} }
 
@@ -352,22 +353,16 @@ foreach ($entry in $runEntries)   { Row 'Başlangıç kaydı' "$($entry.Name) = 
 foreach ($item in $startupItems)  { Row 'Başlangıç dosyası' $item }
 foreach ($dir in $dirs)           { Row 'Silinecek klasör' $dir }
 foreach ($file in $files)         { Row 'Silinecek dosya' $file }
-if ($ghostFound)                  { Row 'Eski GhostDPI' "$ghostDir (ayarlarıyla birlikte kaldırılacak)" }
+if ($ghostFound)                  { Row 'Kurulu GhostDPI' "$ghostDir (ayarlarıyla birlikte kaldırılacak)" }
 foreach ($dir in $skippedDirs)    { Row 'Dokunulmayacak' "$dir (bu script ya da kurulum dosyası içinde)" }
 
 $cleanupCount = $services.Count + $drivers.Count + $procs.Count + $tasks.Count + $runEntries.Count +
                 $startupItems.Count + $dirs.Count + $files.Count
 if ($ghostFound) { $cleanupCount++ }
-if ($cleanupCount -eq 0) { Write-Host '   Eski bir GoodbyeDPI / GhostDPI izi bulunamadı.' }
-
-Step 'Yapılacaklar'
-if ($cleanupCount -gt 0) { Write-Host '   - Yukarıda listelenenlerin hepsi durdurulup silinecek.' }
-if ($setup) {
-    $ver = ([string](Get-Item -LiteralPath $setup).VersionInfo.ProductVersion).Trim()
-    Write-Host "   - GhostDPI $ver kurulacak: $setup"
-} else {
-    Write-Host '   [!]  GhostDPI-Setup.exe bulunamadı, kurulum YAPILMAYACAK.' -ForegroundColor Yellow
-    Write-Host '        Kurulum için GhostDPI-Setup.exe dosyasını bu dosyanın yanına koyup tekrar çalıştır.' -ForegroundColor Yellow
+if ($cleanupCount -eq 0) { Write-Host '   GoodbyeDPI / GhostDPI izi bulunamadı, bilgisayar zaten temiz.' -ForegroundColor Green }
+else {
+    Write-Host ''
+    Write-Host '   Bunların hepsi durdurulup silinecek. Hiçbir şey kurulmayacak.'
 }
 
 if ($DryRun) {
@@ -375,9 +370,9 @@ if ($DryRun) {
     Write-Host '  Test bitti, hiçbir şey değiştirilmedi.' -ForegroundColor Yellow
     Finish 0
 }
-if ($cleanupCount -eq 0 -and -not $setup) {
+if ($cleanupCount -eq 0) {
     Write-Host ''
-    Write-Host '  Yapılacak bir şey yok.'
+    Write-Host '  Yapılacak bir şey yok. GhostDPI''ı kurmak için GhostDPI-Setup.exe dosyasını çalıştır.'
     Finish 0
 }
 
@@ -400,7 +395,7 @@ if (Get-Process -Name 'goodbyedpi', 'GhostDPI' -ErrorAction SilentlyContinue) { 
 else { Ok 'Çalışan DPI programı kalmadı.' }
 
 if ($ghostFound -and $ghostUnins) {
-    Step 'Eski GhostDPI kaldırılıyor'
+    Step 'GhostDPI kaldırılıyor'
     try {
         [void](Invoke-AndWait $ghostUnins '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART')
         for ($i = 0; $i -lt 40 -and (Test-Path -LiteralPath $ghostUnins); $i++) { Start-Sleep -Milliseconds 500 }
@@ -446,50 +441,15 @@ if ($dirs.Count -or $files.Count -or $ghostFound) {
 & ipconfig.exe /flushdns 2>&1 | Out-Null
 Ok 'DNS önbelleği temizlendi.'
 
-# --------------------------------- kurulum ----------------------------------
-
-$installed = $false
-if ($setup) {
-    Step 'GhostDPI kuruluyor'
-    Write-Host '   Windows güvenlik uyarısı gösterirse "Çalıştır" / "Yine de çalıştır" de.'
-    $code = -1
-    try { $code = Invoke-AndWait $setup '/SILENT /NORESTART' } catch { Write-Host "   Kurulum başlatılamadı: $($_.Exception.Message)" }
-    if ($code -ne 0) {
-        Write-Host "   Otomatik kurulum tamamlanmadı (kod $code). Kurulum penceresi açılıyor, adımları elle tamamla."
-        try { $code = Invoke-AndWait $setup '' } catch { Write-Host "   Kurulum başlatılamadı: $($_.Exception.Message)" }
-    }
-
-    $ghostReg = Get-ItemProperty -LiteralPath $GhostKey -ErrorAction SilentlyContinue
-    $newDir = Join-Path $env:ProgramFiles 'GhostDPI'
-    if ($ghostReg -and $ghostReg.InstallLocation) { $newDir = ([string]$ghostReg.InstallLocation).TrimEnd('\') }
-    $panel = Join-Path $newDir 'GhostDPI.exe'
-
-    if ($code -eq 0 -and (Test-Path -LiteralPath $panel)) {
-        $installed = $true
-        Ok "GhostDPI kuruldu: $newDir"
-        Start-Sleep -Seconds 3
-        if (-not (Get-Process -Name 'GhostDPI' -ErrorAction SilentlyContinue)) {
-            try { Start-Process -FilePath $panel -WorkingDirectory $newDir -ErrorAction Stop } catch { Warn 'Panel açılamadı, masaüstündeki GhostDPI kısayolundan aç.' }
-        }
-    } else {
-        Warn "GhostDPI kurulamadı (kod $code). GhostDPI-Setup.exe dosyasını elle çalıştırmayı dene."
-    }
-}
-
 # ---------------------------------- sonuç -----------------------------------
 
 Step 'Sonuç'
-if ($installed) {
-    Write-Host '   Eski kurulum temizlendi, GhostDPI kuruldu ve paneli açıldı.' -ForegroundColor Green
-    Write-Host '   Panelden korumayı başlat ve Discord''u dene.'
-    Write-Host '   Bağlanmazsa panelde Ayarlar > Otomatik Ayarla''yı çalıştır.'
-} elseif ($setup) {
-    Write-Host '   Temizlik yapıldı ama GhostDPI KURULAMADI.' -ForegroundColor Red
-} else {
-    Write-Host '   Temizlik yapıldı. GhostDPI kurulmadı (GhostDPI-Setup.exe bulunamadı).' -ForegroundColor Yellow
-}
+if ($Warnings.Count) { Write-Host '   Temizlik bitti ama bazı şeyler kaldırılamadı, aşağıdaki uyarılara bak.' -ForegroundColor Yellow }
+else { Write-Host '   Temizlik tamamlandı.' -ForegroundColor Green }
 if ($Flags.Reboot) {
-    Write-Host '   Bilgisayarı yeniden başlat. Sonrasında GhostDPI çalışmazsa bu dosyayı bir kez daha çalıştır.' -ForegroundColor Yellow
+    Write-Host '   Önce bilgisayarı yeniden başlat, sonra GhostDPI-Setup.exe ile GhostDPI''ı kur.' -ForegroundColor Yellow
+} else {
+    Write-Host '   GhostDPI''ı kurmak için şimdi GhostDPI-Setup.exe dosyasını çalıştır.'
 }
 if ($Warnings.Count) {
     Write-Host ''
@@ -498,6 +458,4 @@ if ($Warnings.Count) {
 }
 Write-Host ''
 Write-Host "   Kayıt dosyası: $LogFile"
-
-if ($setup -and -not $installed) { Finish 1 }
 Finish 0

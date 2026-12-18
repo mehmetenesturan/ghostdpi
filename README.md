@@ -14,16 +14,14 @@
 
 > ⚠️ SmartScreen "Windows korudu" derse: **Ek bilgi → Yine de çalıştır**. Uygulama imzasız olduğu için normaldir; kaynak kodu bu depoda açık. Eski sürüm kuruluysa üzerine kurman yeterli, ayarların korunur.
 
-### GoodbyeDPI'dan geçiş / temiz kurulum
+### Önce temizlik (GoodbyeDPI'dan geçiş ya da sıfırlama)
 
-Daha önce GoodbyeDPI kurduysan ya da GhostDPI'ı sıfırdan kurmak istiyorsan iki dosyayı da **aynı klasöre** indir:
+Daha önce GoodbyeDPI kurduysan ya da GhostDPI'ı sıfırlamak istiyorsan:
 
-1. **[GhostDPI-Temiz-Kurulum.cmd](https://github.com/mehmetenesturan/ghostdpi/releases/latest/download/GhostDPI-Temiz-Kurulum.cmd)**
-2. **[GhostDPI-Setup.exe](https://github.com/mehmetenesturan/ghostdpi/releases/latest/download/GhostDPI-Setup.exe)**
+1. **Temizle:** **[GhostDPI-Temizlik.cmd](https://github.com/mehmetenesturan/ghostdpi/releases/latest/download/GhostDPI-Temizlik.cmd)** dosyasını indir, Discord'u kapat, çift tıkla ve yönetici iznini onayla. Bulduğu servisleri, WinDivert sürücüsünü, başlangıç kayıtlarını ve GoodbyeDPI klasörlerini listeler; `E` yazıp onaylayınca hepsini siler. Onay vermeden hiçbir şey silinmez.
+2. **Kur:** **[GhostDPI-Setup.exe](https://github.com/mehmetenesturan/ghostdpi/releases/latest/download/GhostDPI-Setup.exe)** dosyasını indir ve çalıştır. Temizlik betiği kurulum yapmaz.
 
-Discord'u kapat, `GhostDPI-Temiz-Kurulum.cmd`'ye çift tıkla ve yönetici iznini onayla. Bulduğu servisleri, WinDivert sürücüsünü, başlangıç kayıtlarını ve GoodbyeDPI klasörlerini listeler; `E` yazıp onaylayınca hepsini siler ve GhostDPI'ı kurar. Onay vermeden hiçbir şey silinmez.
-
-> ⚠️ Kurulu bir GhostDPI varsa o da **ayarlarıyla birlikte** sıfırlanır. Sadece güncelleme için bunu kullanma, yeni `GhostDPI-Setup.exe`'yi üzerine kur. Hiçbir şeyi değiştirmeden ne bulduğunu görmek için: `GhostDPI-Temiz-Kurulum.cmd /test`
+> ⚠️ Kurulu bir GhostDPI varsa temizlik onu da **ayarlarıyla birlikte** kaldırır. Güncellemek için temizlik gerekmez, yeni `GhostDPI-Setup.exe`'yi üzerine kur. Hiçbir şeyi değiştirmeden ne bulduğunu görmek için: `GhostDPI-Temizlik.cmd /test`
 
 ## Özellikler
 
@@ -90,7 +88,7 @@ src/GhostDpi/Ui        pencereler
 tests/                 xUnit testleri
 installer/             Inno Setup betiği
 scripts/               ikon üretici, GoodbyeDPI indirici, kaldırma betiği
-tools/                 kullanıcıya verilen temiz kurulum betiği
+tools/                 kullanıcıya verilen temizlik betiği
 ```
 
 ## Lisanslar
