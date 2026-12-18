@@ -57,4 +57,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/GhostDPI-Setup.exe --title "GhostDPI ${{ github.ref_name }}" --notes-file notes.md
+        run: gh release create "${{ github.ref_name }}" dist/GhostDPI-Setup.exe tools/GhostDPI-Temiz-Kurulum.cmd --title "GhostDPI ${{ github.ref_name }}" --notes-file notes.md
