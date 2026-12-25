@@ -389,9 +389,9 @@ Step 'Çalışan DPI araçları durduruluyor'
 # Önce panel: açık kalırsa durdurduğumuz servisi yeniden başlatabilir.
 Get-Process -Name 'GhostDPI' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 foreach ($svc in $services) { Stop-Svc $svc.Name }
-Get-Process -Name 'goodbyedpi' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name 'goodbyedpi', 'goodbyedpi-browser' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 700
-if (Get-Process -Name 'goodbyedpi', 'GhostDPI' -ErrorAction SilentlyContinue) { Warn 'Bazı programlar kapatılamadı.' }
+if (Get-Process -Name 'goodbyedpi', 'goodbyedpi-browser', 'GhostDPI' -ErrorAction SilentlyContinue) { Warn 'Bazı programlar kapatılamadı.' }
 else { Ok 'Çalışan DPI programı kalmadı.' }
 
 if ($ghostFound -and $ghostUnins) {
@@ -402,7 +402,7 @@ if ($ghostFound -and $ghostUnins) {
         if (Test-Path -LiteralPath $ghostUnins) { Warn 'GhostDPI kaldırıcısı işini bitiremedi, artıklar elle temizlenecek.' }
         else { Ok 'GhostDPI kaldırıldı.' }
     } catch { Warn "GhostDPI kaldırıcısı çalıştırılamadı: $($_.Exception.Message)" }
-    Get-Process -Name 'GhostDPI', 'goodbyedpi' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-Process -Name 'GhostDPI', 'goodbyedpi', 'goodbyedpi-browser' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
 Step 'Servisler ve sürücüler kaldırılıyor'

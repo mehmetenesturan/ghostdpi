@@ -1,0 +1,102 @@
+diff --git a/src/goodbyedpi.c b/src/goodbyedpi.c
+index f8a06a1..399f2b3 100644
+--- a/src/goodbyedpi.c
++++ b/src/goodbyedpi.c
+@@ -20,11 +20,13 @@
+ #include "ttltrack.h"
+ #include "blackwhitelist.h"
+ #include "fakepackets.h"
++#include "appfilter.h"
+ 
+ // My mingw installation does not load inet_pton definition for some reason
+ WINSOCK_API_LINKAGE INT WSAAPI inet_pton(INT Family, LPCSTR pStringBuf, PVOID pAddr);
+ 
+-#define GOODBYEDPI_VERSION "v0.2.3rc3"
++/* Modified by GhostDPI: --app-list, see appfilter.c */
++#define GOODBYEDPI_VERSION "v0.2.3rc3-ghostdpi"
+ 
+ #define die() do { sleep(20); exit(EXIT_FAILURE); } while (0)
+ 
+@@ -135,6 +137,11 @@ WINSOCK_API_LINKAGE INT WSAAPI inet_pton(INT Family, LPCSTR pStringBuf, PVOID pA
+              ttl_of_fake_packet, do_wrong_chksum, do_wrong_seq); \
+ } while (0)
+ 
++/* True if the packet belongs to a connection opened by a program from --app-list */
++#define APP_LIST_MATCH() (do_app_list && \
++    appfilter_match(packet_v6, packet_v6 ? (const void*)ppIpV6Hdr->DstAddr : (const void*)&ppIpHdr->DstAddr, \
++                    ppTcpHdr->SrcPort, ppTcpHdr->DstPort, do_tcp_verb))
++
+ enum ERROR_CODE{
+     ERROR_DEFAULT = 1,
+     ERROR_PORT_BOUNDS,
+@@ -145,7 +152,8 @@ enum ERROR_CODE{
+     ERROR_BLACKLIST_LOAD,
+     ERROR_AUTOTTL,
+     ERROR_ATOUSI,
+-    ERROR_AUTOB
++    ERROR_AUTOB,
++    ERROR_APP_LIST_LOAD
+ };
+ 
+ static int running_from_service = 0;
+@@ -177,6 +185,7 @@ static struct option long_options[] = {
+     {"dnsv6-port",  required_argument, 0,  '@' },
+     {"dns-verb",    no_argument,       0,  'v' },
+     {"blacklist",   required_argument, 0,  'b' },
++    {"app-list",    required_argument, 0,  '&' },
+     {"allow-no-sni",no_argument,       0,  ']' },
+     {"frag-by-sni", no_argument,       0,  '>' },
+     {"ip-id",       required_argument, 0,  'i' },
+@@ -610,6 +619,7 @@ int main(int argc, char *argv[]) {
+         do_host_mixedcase = 0,
+         do_dnsv4_redirect = 0, do_dnsv6_redirect = 0,
+         do_dns_verb = 0, do_tcp_verb = 0, do_blacklist = 0,
++        do_app_list = 0,
+         do_allow_no_sni = 0,
+         do_fragment_by_sni = 0,
+         do_fake_packet = 0,
+@@ -867,6 +877,13 @@ int main(int argc, char *argv[]) {
+                     exit(ERROR_BLACKLIST_LOAD);
+                 }
+                 break;
++            case '&': // --app-list
++                do_app_list = 1;
++                if (!appfilter_load_list(optarg)) {
++                    printf("Can't load program list from file!\n");
++                    exit(ERROR_APP_LIST_LOAD);
++                }
++                break;
+             case ']': // --allow-no-sni
+                 do_allow_no_sni = 1;
+                 break;
+@@ -988,6 +1005,9 @@ int main(int argc, char *argv[]) {
+                 " --blacklist   <txtfile>  perform circumvention tricks only to host names and subdomains from\n"
+                 "                          supplied text file (HTTP Host/TLS SNI).\n"
+                 "                          This option can be supplied multiple times.\n"
++                " --app-list    <txtfile>  perform circumvention tricks to every host name, but only for programs from\n"
++                "                          supplied text file (one executable name per line, like browser.exe).\n"
++                "                          With --blacklist, a match in either list is enough.\n"
+                 " --allow-no-sni           perform circumvention if TLS SNI can't be detected with --blacklist enabled.\n"
+                 " --frag-by-sni            if SNI is detected in TLS packet, fragment the packet right before SNI value.\n"
+                 " --set-ttl     <value>    activate Fake Request Mode and send it with supplied TTL value.\n"
+@@ -1263,7 +1283,8 @@ int main(int argc, char *argv[]) {
+                               blackwhitelist_check_hostname(host_addr, host_len)
+                              ) ||
+                              (do_blacklist && !sni_ok && do_allow_no_sni) ||
+-                             (!do_blacklist)
++                             (!do_blacklist && !do_app_list) ||
++                             APP_LIST_MATCH()
+                            )
+                         {
+ #ifdef DEBUG
+@@ -1299,7 +1320,9 @@ int main(int argc, char *argv[]) {
+                     if (find_header_and_get_info(packet_data, packet_dataLen,
+                         http_host_find, &hdr_name_addr, &hdr_value_addr, &hdr_value_len) &&
+                         hdr_value_len > 0 && hdr_value_len <= HOST_MAXLEN &&
+-                        (do_blacklist ? blackwhitelist_check_hostname(hdr_value_addr, hdr_value_len) : 1))
++                        ((do_blacklist && blackwhitelist_check_hostname(hdr_value_addr, hdr_value_len)) ||
++                         (!do_blacklist && !do_app_list) ||
++                         APP_LIST_MATCH()))
+                     {
+                         host_addr = hdr_value_addr;
+                         host_len = hdr_value_len;

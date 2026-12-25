@@ -186,9 +186,9 @@ namespace GhostDpi.Tests
             using (var h = new Harness(FakeServiceControl.InstalledWith(Paths.V30BinaryPath, running: true), Verified()))
             {
                 h.Control.ExitsAfterStart = p => !p.Contains("--blacklist");
-                var result = await h.Controller.SetScopeAsync(true);
+                var result = await h.Controller.SetScopeAsync(ProtectionScope.General);
                 Assert.False(result.Ok);
-                Assert.False(h.Settings.GeneralMode);
+                Assert.Equal(ProtectionScope.Discord, h.Settings.Scope);
                 Assert.Equal(Paths.V30BinaryPath, h.Control.BinaryPath);
             }
         }
@@ -209,7 +209,7 @@ namespace GhostDpi.Tests
         {
             // e.g. the panel was killed in the middle of an auto-tune (upgrade, crash, power loss)
             var trial = BinPathBuilder.Build(Paths.InstallDir,
-                new ServiceProfile(MethodCatalog.Find("mod8"), false, DnsSelection.Of(DnsCatalog.Default)));
+                new ServiceProfile(MethodCatalog.Find("mod8"), ProtectionScope.Discord, DnsSelection.Of(DnsCatalog.Default)));
             using (var h = new Harness(FakeServiceControl.InstalledWith(trial, running: true), Verified("ttl5")))
             {
                 await h.Controller.InitializeAsync();
@@ -222,7 +222,7 @@ namespace GhostDpi.Tests
         public async Task StartupLeavesAnUnverifiedSetupAlone()
         {
             var trial = BinPathBuilder.Build(Paths.InstallDir,
-                new ServiceProfile(MethodCatalog.Find("mod8"), false, DnsSelection.None));
+                new ServiceProfile(MethodCatalog.Find("mod8"), ProtectionScope.Discord, DnsSelection.None));
             using (var h = new Harness(FakeServiceControl.InstalledWith(trial), new Settings()))
             {
                 await h.Controller.InitializeAsync();
@@ -262,7 +262,7 @@ namespace GhostDpi.Tests
             var original = new Settings
             {
                 LightTheme = true,
-                GeneralMode = true,
+                Scope = ProtectionScope.Browser,
                 Policy = StartPolicy.Boot,
                 PolicyStored = true,
                 MethodId = "mod8",

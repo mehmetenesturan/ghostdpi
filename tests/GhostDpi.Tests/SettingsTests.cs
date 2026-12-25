@@ -12,7 +12,7 @@ namespace GhostDpi.Tests
         {
             var s = new Settings();
             Assert.False(s.LightTheme);
-            Assert.False(s.GeneralMode);
+            Assert.Equal(ProtectionScope.Discord, s.Scope);
             Assert.Equal(StartPolicy.Manual, s.Policy);
             Assert.False(s.PolicyStored);
             Assert.Equal("ttl5", s.MethodId);
@@ -106,7 +106,7 @@ namespace GhostDpi.Tests
         public void MalformedLinesAreIgnored(string line)
         {
             var s = Settings.Parse(new[] { line, null, "mode=general" });
-            Assert.True(s.GeneralMode);
+            Assert.Equal(ProtectionScope.General, s.Scope);
         }
 
         [Fact]
@@ -114,9 +114,31 @@ namespace GhostDpi.Tests
         {
             var s = Settings.Parse(new[] { "  THEME = Light ", "MODE=GENERAL", "dns = Quad9", "heal=0" });
             Assert.True(s.LightTheme);
-            Assert.True(s.GeneralMode);
+            Assert.Equal(ProtectionScope.General, s.Scope);
             Assert.Equal("quad9", s.DnsChoice);
             Assert.False(s.SelfHeal);
+        }
+
+        [Theory]
+        [InlineData("mode=discord", ProtectionScope.Discord)]
+        [InlineData("mode=browser", ProtectionScope.Browser)]
+        [InlineData("mode= Browser ", ProtectionScope.Browser)]
+        [InlineData("mode=general", ProtectionScope.General)]
+        [InlineData("mode=something-newer", ProtectionScope.Discord)]
+        [InlineData("mode=", ProtectionScope.Discord)]
+        public void ScopeIsReadFromMode(string line, object expected)
+        {
+            Assert.Equal((ProtectionScope)expected, Settings.Parse(new[] { line }).Scope);
+        }
+
+        [Fact]
+        public void EveryScopeSurvivesSaving()
+        {
+            foreach (var scope in ScopeCatalog.All)
+            {
+                Assert.Equal(scope, Settings.Parse(new Settings { Scope = scope }.Serialize()).Scope);
+            }
+            Assert.Equal(3, ScopeCatalog.All.Select(ScopeCatalog.Name).Distinct().Count());
         }
 
         [Fact]
@@ -141,7 +163,7 @@ namespace GhostDpi.Tests
             var original = new Settings
             {
                 LightTheme = true,
-                GeneralMode = true,
+                Scope = ProtectionScope.General,
                 Policy = StartPolicy.Boot,
                 MethodId = "mod9",
                 MethodVerified = true,
@@ -152,7 +174,7 @@ namespace GhostDpi.Tests
             };
             var copy = Settings.Parse(original.Serialize());
             Assert.True(copy.LightTheme);
-            Assert.True(copy.GeneralMode);
+            Assert.Equal(ProtectionScope.General, copy.Scope);
             Assert.Equal(StartPolicy.Boot, copy.Policy);
             Assert.Equal("mod9", copy.MethodId);
             Assert.True(copy.MethodVerified);
@@ -206,7 +228,7 @@ namespace GhostDpi.Tests
                 File.WriteAllText(path, "mode=general");
                 using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
-                    Assert.False(Settings.Load(path).GeneralMode);
+                    Assert.Equal(ProtectionScope.Discord, Settings.Load(path).Scope);
                     Assert.False(new Settings().Save(path));
                 }
             }

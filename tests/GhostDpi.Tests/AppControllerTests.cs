@@ -164,11 +164,29 @@ namespace GhostDpi.Tests
         {
             using (var h = new Harness(FakeServiceControl.InstalledWith(Paths.V30BinaryPath, running: true), Verified()))
             {
-                var result = await h.Controller.SetScopeAsync(true);
+                var result = await h.Controller.SetScopeAsync(ProtectionScope.General);
                 Assert.True(result.Ok);
                 Assert.True(h.Control.Running);
                 Assert.DoesNotContain("--blacklist", h.Control.BinaryPath);
-                Assert.True(h.Reload().GeneralMode);
+                Assert.Equal(ProtectionScope.General, h.Reload().Scope);
+            }
+        }
+
+        [Fact]
+        public async Task BrowserScopeSwitchesTheEngineAndBack()
+        {
+            using (var h = new Harness(FakeServiceControl.InstalledWith(Paths.V30BinaryPath, running: true), Verified()))
+            {
+                Assert.True((await h.Controller.SetScopeAsync(ProtectionScope.Browser)).Ok);
+                Assert.True(h.Control.Running);
+                Assert.Contains("goodbyedpi-browser.exe", h.Control.BinaryPath);
+                Assert.Contains("--blacklist", h.Control.BinaryPath);
+                Assert.Contains("--app-list", h.Control.BinaryPath);
+                Assert.Equal(ProtectionScope.Browser, h.Reload().Scope);
+
+                Assert.True((await h.Controller.SetScopeAsync(ProtectionScope.Discord)).Ok);
+                Assert.True(h.Control.Running);
+                Assert.Equal(Paths.V30BinaryPath, h.Control.BinaryPath);
             }
         }
 
@@ -177,7 +195,7 @@ namespace GhostDpi.Tests
         {
             using (var h = new Harness(FakeServiceControl.InstalledWith(Paths.V30BinaryPath), Verified()))
             {
-                await h.Controller.SetScopeAsync(false);
+                await h.Controller.SetScopeAsync(ProtectionScope.Discord);
                 Assert.Empty(h.Control.Calls);
             }
         }
@@ -572,7 +590,7 @@ namespace GhostDpi.Tests
     public class UiStateTests
     {
         private static UiState Map(SvcState state, bool busy = false, bool tuning = false, bool degraded = false,
-            bool general = false, bool verified = true)
+            ProtectionScope scope = ProtectionScope.Discord, bool verified = true)
         {
             return UiStateMapper.Map(new UiInputs
             {
@@ -582,7 +600,7 @@ namespace GhostDpi.Tests
                 BusyText = busy || tuning ? "Otomatik ayarlanıyor (2/16)" : null,
                 BusyDetail = "TTL 3 deneniyor...",
                 Degraded = degraded,
-                GeneralMode = general,
+                Scope = scope,
                 Verified = verified,
                 ProfileText = "Standart - TTL 5 · Sadece Discord · DNS: Yandex",
             });
@@ -605,7 +623,13 @@ namespace GhostDpi.Tests
         [Fact]
         public void RunningInGeneralModeDoesNotTalkAboutDiscord()
         {
-            Assert.Contains("Tüm internette", Map(SvcState.Running, general: true).Hint);
+            Assert.Contains("Tüm internette", Map(SvcState.Running, scope: ProtectionScope.General).Hint);
+        }
+
+        [Fact]
+        public void RunningInBrowserScopeMentionsTheBrowser()
+        {
+            Assert.Contains("Discord ve tarayıcıda", Map(SvcState.Running, scope: ProtectionScope.Browser).Hint);
         }
 
         [Fact]

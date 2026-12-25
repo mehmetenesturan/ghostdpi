@@ -213,9 +213,9 @@ namespace GhostDpi.Tests
 
     public class BinPathBuilderTests
     {
-        private static ServiceProfile Profile(string method, bool general, DnsSelection dns)
+        private static ServiceProfile Profile(string method, ProtectionScope scope, DnsSelection dns)
         {
-            return new ServiceProfile(MethodCatalog.Find(method), general, dns);
+            return new ServiceProfile(MethodCatalog.Find(method), scope, dns);
         }
 
         [Fact]
@@ -234,15 +234,25 @@ namespace GhostDpi.Tests
         [Fact]
         public void GeneralModeHasNoBlacklist()
         {
-            var path = BinPathBuilder.Build(Paths.InstallDir, Profile("ttl5", true, DnsSelection.Of(DnsCatalog.Default)));
+            var path = BinPathBuilder.Build(Paths.InstallDir, Profile("ttl5", ProtectionScope.General, DnsSelection.Of(DnsCatalog.Default)));
             Assert.DoesNotContain("--blacklist", path);
+            Assert.DoesNotContain("--app-list", path);
             Assert.Contains("--dns-addr 77.88.8.8", path);
+        }
+
+        [Fact]
+        public void BrowserScopeAddsTheProgramListToTheDiscordList()
+        {
+            var path = BinPathBuilder.Build(Paths.InstallDir, Profile("ttl5", ProtectionScope.Browser, DnsSelection.None));
+            Assert.Equal("\"C:\\Program Files\\GhostDPI\\x86_64\\goodbyedpi-browser.exe\" -5 --set-ttl 5 --blacklist "
+                + "\"C:\\Program Files\\GhostDPI\\discord-blacklist.txt\" --app-list "
+                + "\"C:\\Program Files\\GhostDPI\\browser-list.txt\"", path);
         }
 
         [Fact]
         public void NoDnsMeansNoDnsOptions()
         {
-            var path = BinPathBuilder.Build(Paths.InstallDir, Profile("mod9", false, DnsSelection.None));
+            var path = BinPathBuilder.Build(Paths.InstallDir, Profile("mod9", ProtectionScope.Discord, DnsSelection.None));
             Assert.Equal("\"C:\\Program Files\\GhostDPI\\x86_64\\goodbyedpi.exe\" -9 --blacklist "
                 + "\"C:\\Program Files\\GhostDPI\\discord-blacklist.txt\"", path);
         }
@@ -251,7 +261,7 @@ namespace GhostDpi.Tests
         public void Ipv4OnlySelectionOmitsIpv6Options()
         {
             var path = BinPathBuilder.Build(Paths.InstallDir,
-                Profile("ttl3", true, new DnsSelection(DnsCatalog.Find("quad9"), null)));
+                Profile("ttl3", ProtectionScope.General, new DnsSelection(DnsCatalog.Find("quad9"), null)));
             Assert.EndsWith("--set-ttl 3 --dns-addr 9.9.9.9 --dns-port 9953", path);
             Assert.DoesNotContain("dnsv6", path);
         }
@@ -260,25 +270,28 @@ namespace GhostDpi.Tests
         public void MixedProvidersUseEachOwnAddressAndPort()
         {
             var path = BinPathBuilder.Build(Paths.InstallDir,
-                Profile("auto", true, new DnsSelection(DnsCatalog.Find("opendns"), DnsCatalog.Find("quad9"))));
+                Profile("auto", ProtectionScope.General, new DnsSelection(DnsCatalog.Find("opendns"), DnsCatalog.Find("quad9"))));
             Assert.Contains("--dns-addr 208.67.222.222 --dns-port 5353", path);
             Assert.Contains("--dnsv6-addr 2620:fe::fe --dnsv6-port 9953", path);
         }
 
         [Theory]
         [MemberData(nameof(AllProfiles))]
-        public void PortsAlwaysFollowTheirAddress(string method, bool general, string dns)
+        public void PortsAlwaysFollowTheirAddress(string method, object scopeValue, string dns)
         {
+            var scope = (ProtectionScope)scopeValue;
             // goodbyedpi exits if --dns-port comes before --dns-addr
-            var path = BinPathBuilder.Build(Paths.InstallDir, Profile(method, general, DnsSelection.Of(DnsCatalog.Find(dns))));
+            var path = BinPathBuilder.Build(Paths.InstallDir, Profile(method, scope, DnsSelection.Of(DnsCatalog.Find(dns))));
             var addr = path.IndexOf("--dns-addr ", System.StringComparison.Ordinal);
             var port = path.IndexOf("--dns-port ", System.StringComparison.Ordinal);
             var addr6 = path.IndexOf("--dnsv6-addr ", System.StringComparison.Ordinal);
             var port6 = path.IndexOf("--dnsv6-port ", System.StringComparison.Ordinal);
             Assert.True(addr >= 0 && port > addr);
             Assert.True(addr6 >= 0 && port6 > addr6);
-            Assert.StartsWith("\"C:\\Program Files\\GhostDPI\\x86_64\\goodbyedpi.exe\" " + MethodCatalog.Find(method).Args, path);
-            Assert.Equal(!general, path.Contains("--blacklist"));
+            var exe = scope == ProtectionScope.Browser ? "goodbyedpi-browser.exe" : "goodbyedpi.exe";
+            Assert.StartsWith("\"C:\\Program Files\\GhostDPI\\x86_64\\" + exe + "\" " + MethodCatalog.Find(method).Args, path);
+            Assert.Equal(scope != ProtectionScope.General, path.Contains("--blacklist"));
+            Assert.Equal(scope == ProtectionScope.Browser, path.Contains("--app-list"));
         }
 
         public static System.Collections.Generic.IEnumerable<object[]> AllProfiles()
@@ -287,7 +300,10 @@ namespace GhostDpi.Tests
             {
                 foreach (var provider in DnsCatalog.Providers)
                 {
-                    yield return new object[] { method.Id, method.LegacyIndex % 2 == 0, provider.Id };
+                    foreach (var scope in ScopeCatalog.All)
+                    {
+                        yield return new object[] { method.Id, scope, provider.Id };
+                    }
                 }
             }
         }
@@ -314,18 +330,20 @@ namespace GhostDpi.Tests
         {
             Assert.Throws<System.ArgumentException>(() => BinPathBuilder.Build("", new Settings().Profile));
             Assert.Throws<System.ArgumentNullException>(() => BinPathBuilder.Build(Paths.InstallDir, null));
-            Assert.Throws<System.ArgumentNullException>(() => new ServiceProfile(null, false, null));
+            Assert.Throws<System.ArgumentNullException>(() => new ServiceProfile(null, ProtectionScope.Discord, null));
         }
 
         [Fact]
         public void ProfileDescribeAndCopies()
         {
-            var profile = Profile("ttl5", false, DnsSelection.Of(DnsCatalog.Default));
+            var profile = Profile("ttl5", ProtectionScope.Discord, DnsSelection.Of(DnsCatalog.Default));
             Assert.Equal("Standart - TTL 5 · Sadece Discord · DNS: Yandex", profile.Describe());
-            Assert.Equal("Tüm internet", Profile("ttl5", true, DnsSelection.None).ScopeName);
+            Assert.Equal("Discord + tarayıcı", Profile("ttl5", ProtectionScope.Browser, DnsSelection.None).ScopeName);
+            Assert.Equal("Tüm internet", Profile("ttl5", ProtectionScope.General, DnsSelection.None).ScopeName);
+            Assert.Equal(ProtectionScope.Browser, Profile("ttl5", ProtectionScope.Browser, null).WithDns(null).WithMethod(MethodCatalog.Default).Scope);
             Assert.Equal("auto", profile.WithMethod(MethodCatalog.Find("auto")).Method.Id);
             Assert.True(profile.WithDns(DnsSelection.None).Dns.IsNone);
-            Assert.True(new ServiceProfile(MethodCatalog.Default, false, null).Dns.IsNone);
+            Assert.True(new ServiceProfile(MethodCatalog.Default, ProtectionScope.Discord, null).Dns.IsNone);
         }
     }
 }

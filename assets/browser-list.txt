@@ -1,0 +1,19 @@
+# "Discord + browser" scope: every site opened by these programs is covered.
+# One executable name per line. Lines starting with # are ignored.
+chrome.exe
+msedge.exe
+firefox.exe
+brave.exe
+opera.exe
+vivaldi.exe
+# Yandex Browser
+browser.exe
+chromium.exe
+arc.exe
+zen.exe
+librewolf.exe
+waterfox.exe
+floorp.exe
+thorium.exe
+# the panel itself: its connection tests must see what a browser sees
+GhostDPI.exe

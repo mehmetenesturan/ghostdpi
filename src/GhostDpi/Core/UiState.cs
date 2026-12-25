@@ -16,7 +16,7 @@ namespace GhostDpi
         public string BusyText;
         public string BusyDetail;
         public bool Degraded;
-        public bool GeneralMode;
+        public ProtectionScope Scope;
         public bool Verified;
         public string ProfileText;
     }
@@ -126,14 +126,25 @@ namespace GhostDpi
                 StatusTone = Tone.Positive,
                 ButtonText = "STOP",
                 ButtonTone = Tone.Negative,
-                Hint = input.GeneralMode
-                    ? "Tüm internette aktif · durdurmak için butona bas"
-                    : "Discord kullanılabilir · durdurmak için butona bas",
+                Hint = ActiveHint(input.Scope) + " · durdurmak için butona bas",
                 Detail = input.ProfileText ?? "",
                 TrayTone = Tone.Positive,
                 TrayText = "GhostDPI - koruma aktif",
                 CanStop = true,
             };
+        }
+
+        private static string ActiveHint(ProtectionScope scope)
+        {
+            switch (scope)
+            {
+                case ProtectionScope.Browser:
+                    return "Discord ve tarayıcıda aktif";
+                case ProtectionScope.General:
+                    return "Tüm internette aktif";
+                default:
+                    return "Discord kullanılabilir";
+            }
         }
 
         private static UiState Degraded(UiInputs input)

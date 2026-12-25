@@ -38,6 +38,10 @@ if ($SkipInstaller) { return }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\fetch-goodbyedpi.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'fetching GoodbyeDPI failed' }
 
+# --- goodbyedpi-browser.exe (GoodbyeDPI + engine\, needs git and MinGW-w64 gcc) ---
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\build-engine.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'building goodbyedpi-browser.exe failed' }
+
 # --- installer ---
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",

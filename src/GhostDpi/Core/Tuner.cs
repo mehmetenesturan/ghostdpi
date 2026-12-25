@@ -82,7 +82,7 @@ namespace GhostDpi
 
     internal sealed class TuneRequest
     {
-        public bool GeneralMode;
+        public ProtectionScope Scope;
         public string PreferredMethodId;
         public string DnsChoice = DnsCatalog.Auto;
         public bool StartWithWindows;
@@ -152,9 +152,9 @@ namespace GhostDpi
                     {
                         ct.ThrowIfCancellationRequested();
                         step++;
-                        var profile = new ServiceProfile(method, request.GeneralMode, round);
+                        var profile = new ServiceProfile(method, request.Scope, round);
                         Report(progress, step, total, method.Name + (round.IsNone ? " (DNS'siz)" : "") + " deneniyor...");
-                        var attempt = await TryProfileAsync(profile, request.GeneralMode, request.StartWithWindows, ct);
+                        var attempt = await TryProfileAsync(profile, request.StartWithWindows, ct);
                         attempts.Add(attempt.Item1);
                         Logger.Append("auto-tune: " + attempt.Item1);
                         if (attempt.Item1.Success)
@@ -192,7 +192,7 @@ namespace GhostDpi
             }
         }
 
-        private async Task<Tuple<TuneAttempt, Exception>> TryProfileAsync(ServiceProfile profile, bool generalMode,
+        private async Task<Tuple<TuneAttempt, Exception>> TryProfileAsync(ServiceProfile profile,
             bool startWithWindows, CancellationToken ct)
         {
             try
@@ -210,9 +210,10 @@ namespace GhostDpi
             {
                 return Tuple.Create(new TuneAttempt(profile.Method, profile.Dns, false, targets.Summary), (Exception)null);
             }
-            if (generalMode)
+            if (profile.Scope != ProtectionScope.Discord)
             {
-                // in "all internet" mode a method must not break ordinary sites
+                // a method that also changes other sites must not break them
+                // (GhostDPI.exe is in browser-list.txt, so in the browser scope this sees what a browser sees)
                 var baseline = await _net.CheckBaselineAsync(ct);
                 if (!baseline.Ok)
                 {

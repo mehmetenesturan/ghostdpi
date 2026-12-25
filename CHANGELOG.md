@@ -1,5 +1,14 @@
 # Değişiklikler
 
+## v3.2
+
+### Üçüncü kapsam: Discord + tarayıcı
+- Ayarlar'daki **Koruma kapsamı** artık üç seçenekli: **Sadece Discord**, **Discord + tarayıcı**, **Tüm internet**.
+- **Discord + tarayıcı**, Discord'a ek olarak tarayıcıda açtığın bütün siteleri kapsar. Oyunların ve diğer programların bağlantılarına dokunmaz.
+- Tanınan tarayıcılar: Chrome, Edge, Firefox, Brave, Opera (GX dahil), Vivaldi, Yandex, Chromium, Arc, Zen, LibreWolf, Waterfox, Floorp, Thorium. Liste kurulum klasöründeki `browser-list.txt` dosyasında.
+- Otomatik ayar bu kapsamda da diğer siteleri bozan yöntemi seçmez.
+- *Sadece Discord* ve *Tüm internet* eskisi gibi çalışır; güncelleyince seçili kapsamın değişmez.
+
 ## v3.1
 
 ### Daha fazla ağda çalışır

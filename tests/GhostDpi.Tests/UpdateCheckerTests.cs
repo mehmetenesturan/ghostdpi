@@ -134,7 +134,7 @@ namespace GhostDpi.Tests
         [Fact]
         public void AppVersionComesFromTheAssembly()
         {
-            Assert.Equal("3.1", AppInfo.Version);
+            Assert.Equal("3.2", AppInfo.Version);
             Assert.Equal("3.1.2", AppInfo.FormatVersion(new System.Version(3, 1, 2, 0)));
             Assert.Equal("0.0", AppInfo.FormatVersion(null));
         }

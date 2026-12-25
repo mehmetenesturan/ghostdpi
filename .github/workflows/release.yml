@@ -40,6 +40,7 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           ./scripts/fetch-goodbyedpi.ps1
+          ./scripts/build-engine.ps1
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DMyAppVersion=${{ steps.version.outputs.version }}" installer/GhostDPI.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 

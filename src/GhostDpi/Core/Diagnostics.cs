@@ -115,7 +115,7 @@ namespace GhostDpi
             System.Threading.CancellationToken ct)
         {
             output.WriteLine("GhostDPI " + AppInfo.Version + " kendi kendini test");
-            output.WriteLine("Kapsam: " + (settings.GeneralMode ? "Tüm internet" : "Sadece Discord"));
+            output.WriteLine("Kapsam: " + ScopeCatalog.Name(settings.Scope));
             var snapshot = protection.Snapshot();
             var working = new List<string>();
             try
@@ -139,7 +139,7 @@ namespace GhostDpi
                 {
                     foreach (var method in MethodCatalog.OrderForTuning(null))
                     {
-                        var profile = new ServiceProfile(method, settings.GeneralMode, round);
+                        var profile = new ServiceProfile(method, settings.Scope, round);
                         string line;
                         try
                         {

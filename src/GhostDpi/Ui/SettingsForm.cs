@@ -25,6 +25,7 @@ namespace GhostDpi
 
         private readonly Label _scopeTitle = new Label { Name = "scopeTitle" };
         private readonly Button _discordScope = new Button { Name = "discordScope" };
+        private readonly Button _browserScope = new Button { Name = "browserScope" };
         private readonly Button _generalScope = new Button { Name = "generalScope" };
         private readonly Label _methodTitle = new Label { Name = "methodTitle" };
         private readonly ThemedComboBox _methodCombo = new ThemedComboBox { Name = "methodCombo" };
@@ -90,10 +91,9 @@ namespace GhostDpi
         private void BuildScope()
         {
             Title(_scopeTitle, "Koruma kapsamı", 32, 14, 376);
-            Segment(_discordScope, "Sadece Discord", 32);
-            Segment(_generalScope, "Tüm internet", 224);
-            _discordScope.Click += (s, e) => RunUi(() => ChooseScopeAsync(false));
-            _generalScope.Click += (s, e) => RunUi(() => ChooseScopeAsync(true));
+            Segment(_discordScope, ProtectionScope.Discord, 32, 120);
+            Segment(_browserScope, ProtectionScope.Browser, 160, 136);
+            Segment(_generalScope, ProtectionScope.General, 304, 104);
         }
 
         private void BuildMethod()
@@ -207,10 +207,11 @@ namespace GhostDpi
             Controls.Add(label);
         }
 
-        private void Segment(Button button, string text, int x)
+        private void Segment(Button button, ProtectionScope scope, int x, int width)
         {
-            button.Text = text;
-            button.Bounds = _ui.Rect(x, 38, 184, 36);
+            button.Text = ScopeCatalog.Name(scope);
+            button.Click += (s, e) => RunUi(() => ChooseScopeAsync(scope));
+            button.Bounds = _ui.Rect(x, 38, width, 36);
             button.FlatStyle = FlatStyle.Flat;
             button.Cursor = Cursors.Hand;
             button.UseMnemonic = false;
@@ -292,8 +293,10 @@ namespace GhostDpi
 
         private void ApplySegments()
         {
-            ApplySegment(_discordScope, !_controller.Settings.GeneralMode);
-            ApplySegment(_generalScope, _controller.Settings.GeneralMode);
+            var scope = _controller.Settings.Scope;
+            ApplySegment(_discordScope, scope == ProtectionScope.Discord);
+            ApplySegment(_browserScope, scope == ProtectionScope.Browser);
+            ApplySegment(_generalScope, scope == ProtectionScope.General);
         }
 
         private void ApplySegment(Button button, bool selected)
@@ -357,8 +360,8 @@ namespace GhostDpi
             var busy = _controller.IsBusy || _toolRunning;
             foreach (Control control in new Control[]
             {
-                _discordScope, _generalScope, _methodCombo, _dnsCombo, _policyCombo, _trayStart, _selfHeal,
-                _test, _diag, _update, _remove,
+                _discordScope, _browserScope, _generalScope, _methodCombo, _dnsCombo, _policyCombo,
+                _trayStart, _selfHeal, _test, _diag, _update, _remove,
             })
             {
                 control.Enabled = !busy;
@@ -395,15 +398,15 @@ namespace GhostDpi
 
         // ---------- actions (internal so tests can drive them) ----------
 
-        internal async Task ChooseScopeAsync(bool general)
+        internal async Task ChooseScopeAsync(ProtectionScope scope)
         {
-            var result = await _controller.SetScopeAsync(general);
+            var result = await _controller.SetScopeAsync(scope);
             if (IsDisposed)
             {
                 return;
             }
             ApplySegments();
-            Report(result, general ? "Tüm internet için uygulandı" : "Sadece Discord için uygulandı");
+            Report(result, ScopeCatalog.Name(scope) + " için uygulandı");
         }
 
         internal async Task ChooseMethodAsync(int index)

@@ -31,10 +31,20 @@ Daha önce GoodbyeDPI kurduysan ya da GhostDPI'ı sıfırlamak istiyorsan:
 - 🚀 **Korumayı başlat**: elle, Windows açılınca (panel kapalıyken bile) ya da Discord açılınca.
 - 👻 **Sistem tepsisi**: simgenin rengi durumu gösterir (yeşil açık, kırmızı kapalı, turuncu bağlantı sorunu). Tıklayınca panel açılır.
 - 🔁 **Oturumla başlat**: zamanlanmış görevle, UAC sorusu olmadan tepside açılır.
-- 🎯 **İki kapsam**: *Sadece Discord* (kara liste) · *Tüm internet*
+- 🎯 **Üç kapsam**: *Sadece Discord* · *Discord + tarayıcı* · *Tüm internet*
 - 🩻 **Tanılama raporu**: tek tuşla panoya; sorun bildirirken ekle. Kişisel bilgi içermez.
 - ⚔️ **Çakışma uyarısı**: başka bir GoodbyeDPI/zapret çalışıyorsa söyler.
 - 🔄 **Güncelleme kontrolü**, 📜 **işlem günlüğü** (`%APPDATA%\GhostDPI\ghostdpi.log`), 🌙 **koyu/açık tema**, yüksek DPI ekran desteği.
+
+## Koruma kapsamı
+
+| Kapsam | Neyi kapsar |
+|---|---|
+| **Sadece Discord** | Discord'un adresleri (uygulamada ve tarayıcıda) |
+| **Discord + tarayıcı** | Discord'un adresleri + tarayıcıda açılan bütün siteler. Oyunların ve diğer programların bağlantılarına dokunmaz |
+| **Tüm internet** | Bütün programların bütün web bağlantıları |
+
+DNS yönlendirmesi her kapsamda bütün bilgisayar için geçerlidir. Tarayıcın tanınmıyorsa `C:\Program Files\GhostDPI\browser-list.txt` dosyasına programın adını (ör. `tarayicim.exe`) ekleyip korumayı kapat-aç; güncelleme bu dosyayı yeniler.
 
 ## DPI yöntemleri
 
@@ -51,7 +61,7 @@ Otomatik ayar önce kayıtlı yöntemi, sonra aşağıdaki sırayı dener; hiçb
 | 7 | Wrong-SEQ + Checksum | `-8` |
 | 8 | Agresif (eski yöntem) | `-4 --set-ttl 5` |
 
-*Sadece Discord* kapsamında `--blacklist discord-blacklist.txt` eklenir. DNS yönlendirmesi örneğin Yandex için `--dns-addr 77.88.8.8 --dns-port 1253 --dnsv6-addr 2a02:6b8::feed:0ff --dnsv6-port 1253` olur.
+*Sadece Discord* kapsamında `--blacklist discord-blacklist.txt`, *Discord + tarayıcı* kapsamında buna ek olarak `--app-list browser-list.txt` eklenir. DNS yönlendirmesi örneğin Yandex için `--dns-addr 77.88.8.8 --dns-port 1253 --dnsv6-addr 2a02:6b8::feed:0ff --dnsv6-port 1253` olur.
 
 ## Sorun giderme
 
@@ -64,9 +74,11 @@ Otomatik ayar önce kayıtlı yöntemi, sonra aşağıdaki sırayı dener; hiçb
 
 Panel `goodbyedpi.exe`'yi **GhostDPI** adlı bir Windows servisi olarak yönetir (Win32 servis API'si ile). Her başlatmada servis komutu seçili yöntem, kapsam ve DNS ile karşılaştırılır, farklıysa güncellenir. Başarı ölçümü Discord uç noktalarına doğrudan TLS bağlantısıyla yapılır.
 
+GoodbyeDPI bağlantıyı hangi programın açtığını bilmez, yalnızca alan adına bakar. *Discord + tarayıcı* kapsamı bu yüzden `goodbyedpi-browser.exe` ile çalışır: aynı GoodbyeDPI kaynağı + `--app-list` seçeneği (`engine/`). Bu seçenek, her isteğin sahibi olan programı Windows'un bağlantı tablosundan bulup listeyle karşılaştırır. Diğer iki kapsam değiştirilmemiş `goodbyedpi.exe`'yi kullanır.
+
 ## Derleme (geliştirici)
 
-Gereksinimler: Windows 10/11 x64, [.NET SDK 10](https://dotnet.microsoft.com/download) (`winget install Microsoft.DotNet.SDK.10`), [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`). Uygulama .NET Framework 4.8'i hedefler (Windows'ta hazır).
+Gereksinimler: Windows 10/11 x64, [.NET SDK 10](https://dotnet.microsoft.com/download) (`winget install Microsoft.DotNet.SDK.10`), [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`), git ve MinGW-w64 gcc (`goodbyedpi-browser.exe` için). Uygulama .NET Framework 4.8'i hedefler (Windows'ta hazır).
 
 ```powershell
 .\build.ps1                 # derle + test + GoodbyeDPI indir (hash doğrulamalı) + kurulum paketi
@@ -87,10 +99,11 @@ src/GhostDpi/Platform  Windows servisi, görev zamanlayıcı, çakışma tespiti
 src/GhostDpi/Ui        pencereler
 tests/                 xUnit testleri
 installer/             Inno Setup betiği
-scripts/               ikon üretici, GoodbyeDPI indirici, kaldırma betiği
+engine/                GoodbyeDPI'a eklenen program filtresi (yama + kaynak)
+scripts/               ikon üretici, GoodbyeDPI indirici, engine derleme ve testi, kaldırma betiği
 tools/                 kullanıcıya verilen temizlik betiği
 ```
 
 ## Lisanslar
 
-GoodbyeDPI (Apache 2.0) ve WinDivert (LGPL/GPL) kendi lisanslarına tabidir; `licenses/` klasörü kurulumla birlikte gelir. Bu depo yalnızca arayüz ve paketleme kodunu içerir.
+GoodbyeDPI (Apache 2.0) ve WinDivert (LGPL/GPL) kendi lisanslarına tabidir; `licenses/` klasörü kurulumla birlikte gelir. `goodbyedpi-browser.exe`, GoodbyeDPI 0.2.3rc3'ün `engine/` klasöründeki yamayla değiştirilmiş halidir. Bunun dışında bu depo yalnızca arayüz ve paketleme kodunu içerir.

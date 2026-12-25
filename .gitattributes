@@ -10,6 +10,9 @@
 # Downloaded directly by users: keep CRLF in the repository too (cmd.exe labels need it)
 tools/*.cmd -text
 
+# Applied to / compiled with sources that use LF
+engine/* text eol=lf
+
 *.ico binary
 *.png binary
 *.zip binary

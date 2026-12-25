@@ -140,7 +140,7 @@ namespace GhostDpi
                 BusyText = BusyText,
                 BusyDetail = BusyDetail,
                 Degraded = Degraded,
-                GeneralMode = Settings.GeneralMode,
+                Scope = Settings.Scope,
                 Verified = Settings.MethodVerified,
                 ProfileText = Settings.Profile.Describe(),
             });
@@ -354,15 +354,15 @@ namespace GhostDpi
 
         // ---------- settings ----------
 
-        public Task<OperationResult> SetScopeAsync(bool generalMode)
+        public Task<OperationResult> SetScopeAsync(ProtectionScope scope)
         {
-            if (Settings.GeneralMode == generalMode)
+            if (Settings.Scope == scope)
             {
                 return Task.FromResult(OperationResult.Done);
             }
             return ChangeSettingsAsync("Kapsam uygulanıyor...", s =>
             {
-                s.GeneralMode = generalMode;
+                s.Scope = scope;
                 return Task.CompletedTask;
             });
         }
@@ -729,7 +729,7 @@ namespace GhostDpi
                 });
                 result = await tuner.RunAsync(new TuneRequest
                 {
-                    GeneralMode = Settings.GeneralMode,
+                    Scope = Settings.Scope,
                     PreferredMethodId = Settings.MethodId,
                     DnsChoice = Settings.DnsChoice,
                     StartWithWindows = Settings.Policy == StartPolicy.Boot,

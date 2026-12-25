@@ -24,7 +24,7 @@ namespace GhostDpi.Tests
                 Protection = new ServiceManager(Control, Paths.InstallDir, _ => true, null, TimeSpan.Zero);
             }
 
-            public Task<TuneResult> Run(string preferred = null, bool general = false, string dns = "auto",
+            public Task<TuneResult> Run(string preferred = null, ProtectionScope scope = ProtectionScope.Discord, string dns = "auto",
                 CancellationToken ct = default(CancellationToken))
             {
                 var tuner = new Tuner(Protection, Net, Dns, TimeSpan.Zero, (t, token) =>
@@ -32,7 +32,7 @@ namespace GhostDpi.Tests
                     token.ThrowIfCancellationRequested();
                     return Task.CompletedTask;
                 });
-                return tuner.RunAsync(new TuneRequest { GeneralMode = general, PreferredMethodId = preferred, DnsChoice = dns },
+                return tuner.RunAsync(new TuneRequest { Scope = scope, PreferredMethodId = preferred, DnsChoice = dns },
                     new InlineProgress<TuneProgress>(Progress.Add), ct);
             }
 
@@ -162,14 +162,17 @@ namespace GhostDpi.Tests
             Assert.Equal(new[] { "auto" }, rig.Dns.Choices);
         }
 
-        [Fact]
-        public async Task GeneralModeRejectsAMethodThatBreaksOtherSites()
+        [Theory]
+        [InlineData(ProtectionScope.Browser)]
+        [InlineData(ProtectionScope.General)]
+        public async Task AMethodThatBreaksOtherSitesIsRejectedWhenOtherSitesAreCovered(object scope)
         {
             var rig = new Rig();
             rig.WorksWith("ttl5", "ttl3");
             rig.Net.Baseline = () => !rig.Control.RunningWith("ttl5");
-            var result = await rig.Run(general: true);
+            var result = await rig.Run(scope: (ProtectionScope)scope);
             Assert.Equal("ttl3", result.Profile.Method.Id);
+            Assert.Equal((ProtectionScope)scope, result.Profile.Scope);
             Assert.Contains("diğer siteler", result.Attempts[0].Detail);
         }
 

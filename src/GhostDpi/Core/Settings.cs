@@ -27,7 +27,7 @@ namespace GhostDpi
             "GhostDPI", "settings.txt");
 
         public bool LightTheme;
-        public bool GeneralMode;
+        public ProtectionScope Scope = ProtectionScope.Discord;
         public StartPolicy Policy = StartPolicy.Manual;
 
         /// <summary>False when the policy was not stored (new install) and may be derived from the service.</summary>
@@ -65,7 +65,7 @@ namespace GhostDpi
             }
         }
 
-        public ServiceProfile Profile => new ServiceProfile(Method, GeneralMode, Dns);
+        public ServiceProfile Profile => new ServiceProfile(Method, Scope, Dns);
 
         public Settings Clone()
         {
@@ -78,7 +78,7 @@ namespace GhostDpi
         public void Assign(Settings other)
         {
             LightTheme = other.LightTheme;
-            GeneralMode = other.GeneralMode;
+            Scope = other.Scope;
             Policy = other.Policy;
             PolicyStored = other.PolicyStored;
             MethodId = other.MethodId;
@@ -133,7 +133,7 @@ namespace GhostDpi
             }
             if (values.TryGetValue("mode", out value))
             {
-                settings.GeneralMode = Is(value, "general");
+                settings.Scope = ScopeCatalog.Parse(value);
             }
 
             if (values.TryGetValue("policy", out value) && TryParsePolicy(value, out var policy))
@@ -203,7 +203,7 @@ namespace GhostDpi
             return new List<string>
             {
                 "theme=" + (LightTheme ? "light" : "dark"),
-                "mode=" + (GeneralMode ? "general" : "discord"),
+                "mode=" + ScopeCatalog.Id(Scope),
                 "policy=" + PolicyName(Policy),
                 "method_id=" + method.Id,
                 "verified=" + (MethodVerified ? "1" : "0"),

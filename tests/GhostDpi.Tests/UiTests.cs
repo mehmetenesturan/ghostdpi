@@ -35,7 +35,8 @@ namespace GhostDpi.Tests
             {
                 State = s,
                 Verified = true,
-                ProfileText = new ServiceProfile(MethodCatalog.Find("ttl3"), false,
+                Scope = ProtectionScope.Browser, // the longest texts
+                ProfileText = new ServiceProfile(MethodCatalog.Find("ttl3"), ProtectionScope.Browser,
                     new DnsSelection(DnsCatalog.Find("opendns"), DnsCatalog.Find("quad9"))).Describe(),
             };
             yield return Pair("running", UiStateMapper.Map(Inputs(SvcState.Running)));
@@ -89,7 +90,7 @@ namespace GhostDpi.Tests
         {
             Sta.Run(() =>
             {
-                using (var h = new Harness(settings: new Settings { MethodId = "ttl3", MethodVerified = false }))
+                using (var h = new Harness(settings: new Settings { MethodId = "ttl3", MethodVerified = false, Scope = ProtectionScope.Browser }))
                 using (var form = new SettingsForm(h.Controller, light ? Theme.Light : Theme.Dark, scale, false))
                 {
                     form.CreateControl();
@@ -302,7 +303,7 @@ namespace GhostDpi.Tests
                     DnsChoice = "quad9",
                     Policy = StartPolicy.Discord,
                     SelfHeal = false,
-                    GeneralMode = true,
+                    Scope = ProtectionScope.Browser,
                 };
                 using (var h = new Harness(settings: settings))
                 using (var form = new SettingsForm(h.Controller, Theme.Dark, 1f, false))
@@ -312,7 +313,9 @@ namespace GhostDpi.Tests
                     Assert.Equal("Quad9", LayoutTests.Find<ComboBox>(form, "dnsCombo").SelectedItem.ToString());
                     Assert.Equal("Discord açılınca", LayoutTests.Find<ComboBox>(form, "policyCombo").SelectedItem.ToString());
                     Assert.False(LayoutTests.Find<CheckBox>(form, "selfHeal").Checked);
-                    Assert.Equal(Theme.Dark.Accent, LayoutTests.Find<Button>(form, "generalScope").BackColor);
+                    Assert.Equal(Theme.Dark.Accent, LayoutTests.Find<Button>(form, "browserScope").BackColor);
+                    Assert.Equal(Theme.Dark.Surface, LayoutTests.Find<Button>(form, "discordScope").BackColor);
+                    Assert.Equal(Theme.Dark.Surface, LayoutTests.Find<Button>(form, "generalScope").BackColor);
                     Assert.Contains("henüz doğrulanmadı", LayoutTests.Find<Label>(form, "progress").Text);
                 }
             });
@@ -332,7 +335,11 @@ namespace GhostDpi.Tests
                     Assert.Equal("-7", h.Control.Args);
                     Assert.StartsWith("Yöntem uygulandı", form.ResultText);
 
-                    await form.ChooseScopeAsync(true);
+                    await form.ChooseScopeAsync(ProtectionScope.Browser);
+                    Assert.Contains("--app-list", h.Control.BinaryPath);
+                    Assert.Equal("Discord + tarayıcı için uygulandı", form.ResultText);
+
+                    await form.ChooseScopeAsync(ProtectionScope.General);
                     Assert.DoesNotContain("--blacklist", h.Control.BinaryPath);
 
                     await form.ChooseDnsAsync(DnsCatalog.Choices.ToList().IndexOf("none"));

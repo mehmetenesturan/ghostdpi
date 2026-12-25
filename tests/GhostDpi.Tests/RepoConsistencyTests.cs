@@ -110,6 +110,55 @@ namespace GhostDpi.Tests
         }
 
         [Fact]
+        public void BrowserListNamesTheCommonBrowsersAndThePanel()
+        {
+            var names = File.ReadAllLines(Path.Combine(Root, "assets", "browser-list.txt"))
+                .Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#", StringComparison.Ordinal)).ToList();
+            Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.All(names, n => Assert.Matches(@"^[A-Za-z0-9_-]+\.exe$", n));
+            // GhostDPI.exe: auto-tune checks ordinary sites from the panel, which must be treated like a browser
+            foreach (var name in new[] { "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "GhostDPI.exe" })
+            {
+                Assert.Contains(name, names);
+            }
+        }
+
+        [Fact]
+        public void InstallerShipsEveryFileAServiceCanNeed()
+        {
+            var iss = Read(@"installer\GhostDPI.iss");
+            foreach (var scope in ScopeCatalog.All)
+            {
+                Assert.Contains("\\" + BinPathBuilder.ExePath(scope) + "\"", iss);
+            }
+            Assert.Contains("\\" + BinPathBuilder.BlacklistFileName + "\"", iss);
+            Assert.Contains("\\" + BinPathBuilder.BrowserListFileName + "\"", iss);
+        }
+
+        [Fact]
+        public void EngineScriptPinsItsSourcesAndEveryBuildUsesIt()
+        {
+            var script = Read(@"scripts\build-engine.ps1");
+            Assert.Contains("8a0bef08bfca05be0d4dfb06509be6309efdc1e4", script); // GoodbyeDPI 0.2.3rc3
+            Assert.Contains("5017a1768c1592fd664c0c2d3d2d30f81fad4ab98d322b1914c6f0a33fcacdf9", script.ToLowerInvariant());
+            foreach (var file in new[] { "build.ps1", @".github\workflows\ci.yml", @".github\workflows\release.yml" })
+            {
+                Assert.Contains("build-engine.ps1", Read(file));
+            }
+            Assert.Contains("{\"app-list\",", Read(@"engine\app-list.patch"));
+        }
+
+        [Fact]
+        public void ReadmeDocumentsEveryScope()
+        {
+            var readme = Read("README.md");
+            foreach (var scope in ScopeCatalog.All)
+            {
+                Assert.Contains(ScopeCatalog.Name(scope), readme);
+            }
+        }
+
+        [Fact]
         public void ReadmeDocumentsEveryMethod()
         {
             var readme = Read("README.md");

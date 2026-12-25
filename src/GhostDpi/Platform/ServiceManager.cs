@@ -59,10 +59,7 @@ namespace GhostDpi
         private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(15);
 
-        private static readonly string[] RequiredBinaries =
-        {
-            @"x86_64\goodbyedpi.exe", @"x86_64\WinDivert.dll", @"x86_64\WinDivert64.sys",
-        };
+        private static readonly string[] DriverFiles = { @"x86_64\WinDivert.dll", @"x86_64\WinDivert64.sys" };
 
         private readonly IServiceControl _control;
         private readonly string _installDir;
@@ -269,10 +266,16 @@ namespace GhostDpi
 
         public IReadOnlyList<string> MissingFiles(ServiceProfile profile)
         {
-            var required = new List<string>(RequiredBinaries);
-            if (profile != null && !profile.GeneralMode)
+            var scope = profile?.Scope ?? ProtectionScope.General;
+            var required = new List<string> { BinPathBuilder.ExePath(scope) };
+            required.AddRange(DriverFiles);
+            if (scope != ProtectionScope.General)
             {
                 required.Add(BinPathBuilder.BlacklistFileName);
+            }
+            if (scope == ProtectionScope.Browser)
+            {
+                required.Add(BinPathBuilder.BrowserListFileName);
             }
             return required.Where(f => !_fileExists(Path.Combine(_installDir, f))).ToList();
         }

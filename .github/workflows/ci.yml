@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'test/**']
   pull_request:
   workflow_dispatch:
 
@@ -30,14 +30,21 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           ./scripts/fetch-goodbyedpi.ps1
+          ./scripts/build-engine.ps1
           [xml]$props = Get-Content Directory.Build.props
           $version = $props.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DMyAppVersion=$version" installer/GhostDPI.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
-      - name: Upload test results and screenshots
+      - name: Browser engine tells programs apart
+        shell: pwsh
+        run: ./scripts/test-engine.ps1
+
+      - name: Upload test results, screenshots and installer
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: TestResults
+          path: |
+            TestResults
+            dist

@@ -1,6 +1,7 @@
 ﻿; GhostDPI installer (Inno Setup 6)
 ; Built by ..\build.ps1, which passes /DMyAppVersion=<version from Directory.Build.props>.
-; GoodbyeDPI binaries come from ..\vendor\goodbyedpi (scripts\fetch-goodbyedpi.ps1, hash-checked).
+; GoodbyeDPI binaries come from ..\vendor\goodbyedpi (scripts\fetch-goodbyedpi.ps1, hash-checked);
+; goodbyedpi-browser.exe is compiled there by scripts\build-engine.ps1.
 
 #ifndef MyAppVersion
   #error MyAppVersion is not defined - build with build.ps1
@@ -57,10 +58,12 @@ Type: files; Name: "{app}\install_service.cmd"
 Source: "{#AppBinDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AppBinDir}\{#MyAppExeName}.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#VendorDir}\x86_64\goodbyedpi.exe"; DestDir: "{app}\x86_64"; Flags: ignoreversion restartreplace
+Source: "{#VendorDir}\x86_64\goodbyedpi-browser.exe"; DestDir: "{app}\x86_64"; Flags: ignoreversion restartreplace
 Source: "{#VendorDir}\x86_64\WinDivert.dll"; DestDir: "{app}\x86_64"; Flags: ignoreversion restartreplace
 Source: "{#VendorDir}\x86_64\WinDivert64.sys"; DestDir: "{app}\x86_64"; Flags: ignoreversion restartreplace
 Source: "{#VendorDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\assets\discord-blacklist.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\assets\browser-list.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\scripts\remove_service.cmd"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

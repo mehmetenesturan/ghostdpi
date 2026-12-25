@@ -13,9 +13,9 @@ namespace GhostDpi.Tests
             return new ServiceManager(control, Paths.InstallDir, fileExists ?? (_ => true), flush, TimeSpan.Zero);
         }
 
-        private static ServiceProfile Profile(string method = "ttl5", bool general = false, DnsSelection dns = null)
+        private static ServiceProfile Profile(string method = "ttl5", ProtectionScope scope = ProtectionScope.Discord, DnsSelection dns = null)
         {
-            return new ServiceProfile(MethodCatalog.Find(method), general, dns ?? DnsSelection.Of(DnsCatalog.Default));
+            return new ServiceProfile(MethodCatalog.Find(method), scope, dns ?? DnsSelection.Of(DnsCatalog.Default));
         }
 
         [Fact]
@@ -100,8 +100,21 @@ namespace GhostDpi.Tests
             Func<string, bool> noBlacklist = path => !path.EndsWith("discord-blacklist.txt", StringComparison.Ordinal);
             var manager = Manager(new FakeServiceControl(), noBlacklist);
             Assert.Equal(new[] { "discord-blacklist.txt" }, manager.MissingFiles(Profile()));
-            Assert.Empty(manager.MissingFiles(Profile(general: true)));
-            manager.Start(Profile(general: true), false);
+            Assert.Empty(manager.MissingFiles(Profile(scope: ProtectionScope.General)));
+            manager.Start(Profile(scope: ProtectionScope.General), false);
+        }
+
+        [Theory]
+        [InlineData("browser-list.txt")]
+        [InlineData("goodbyedpi-browser.exe")]
+        public void BrowserFilesAreOnlyRequiredInBrowserScope(string file)
+        {
+            // if an antivirus removes the browser engine, the other two scopes must keep working
+            var manager = Manager(new FakeServiceControl(), path => !path.EndsWith(file, StringComparison.Ordinal));
+            Assert.Equal(file, System.IO.Path.GetFileName(Assert.Single(manager.MissingFiles(Profile(scope: ProtectionScope.Browser)))));
+            Assert.Throws<ProtectionException>(() => manager.Start(Profile(scope: ProtectionScope.Browser), false));
+            Assert.Empty(manager.MissingFiles(Profile()));
+            Assert.Empty(manager.MissingFiles(Profile(scope: ProtectionScope.General)));
         }
 
         [Fact]
@@ -161,7 +174,7 @@ namespace GhostDpi.Tests
         public void ReconfigureOfARunningServiceRestartsIt()
         {
             var control = FakeServiceControl.InstalledWith(Paths.V30BinaryPath, running: true);
-            Manager(control).Reconfigure(Profile(general: true));
+            Manager(control).Reconfigure(Profile(scope: ProtectionScope.General));
             Assert.Equal(new[] { "stop", "config", "start" }, control.Calls);
             Assert.True(control.Running);
             Assert.DoesNotContain("--blacklist", control.BinaryPath);

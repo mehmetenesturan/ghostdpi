@@ -8,27 +8,27 @@ namespace GhostDpi
     /// <summary>Everything that determines the service command line.</summary>
     internal sealed class ServiceProfile
     {
-        public ServiceProfile(BypassMethod method, bool generalMode, DnsSelection dns)
+        public ServiceProfile(BypassMethod method, ProtectionScope scope, DnsSelection dns)
         {
             Method = method ?? throw new ArgumentNullException(nameof(method));
-            GeneralMode = generalMode;
+            Scope = scope;
             Dns = dns ?? DnsSelection.None;
         }
 
         public BypassMethod Method { get; }
-        public bool GeneralMode { get; }
+        public ProtectionScope Scope { get; }
         public DnsSelection Dns { get; }
 
-        public string ScopeName => GeneralMode ? "Tüm internet" : "Sadece Discord";
+        public string ScopeName => ScopeCatalog.Name(Scope);
 
         public ServiceProfile WithMethod(BypassMethod method)
         {
-            return new ServiceProfile(method, GeneralMode, Dns);
+            return new ServiceProfile(method, Scope, Dns);
         }
 
         public ServiceProfile WithDns(DnsSelection dns)
         {
-            return new ServiceProfile(Method, GeneralMode, dns);
+            return new ServiceProfile(Method, Scope, dns);
         }
 
         public string Describe()
@@ -46,9 +46,22 @@ namespace GhostDpi
     internal static class BinPathBuilder
     {
         public const string ExeRelativePath = @"x86_64\goodbyedpi.exe";
+
+        /// <summary>
+        /// GoodbyeDPI plus --app-list (engine\), which tells browsers from other programs. Only the
+        /// browser scope uses it; the other scopes keep running the original goodbyedpi.exe.
+        /// </summary>
+        public const string BrowserExeRelativePath = @"x86_64\goodbyedpi-browser.exe";
+
         public const string BlacklistFileName = "discord-blacklist.txt";
+        public const string BrowserListFileName = "browser-list.txt";
 
         private static readonly Regex Whitespace = new Regex(@"\s+", RegexOptions.CultureInvariant);
+
+        public static string ExePath(ProtectionScope scope)
+        {
+            return scope == ProtectionScope.Browser ? BrowserExeRelativePath : ExeRelativePath;
+        }
 
         public static string Build(string installDir, ServiceProfile profile)
         {
@@ -62,11 +75,15 @@ namespace GhostDpi
             }
 
             var builder = new StringBuilder();
-            builder.Append(Quote(Path.Combine(installDir, ExeRelativePath)));
+            builder.Append(Quote(Path.Combine(installDir, ExePath(profile.Scope))));
             builder.Append(' ').Append(profile.Method.Args);
-            if (!profile.GeneralMode)
+            if (profile.Scope != ProtectionScope.General)
             {
                 builder.Append(" --blacklist ").Append(Quote(Path.Combine(installDir, BlacklistFileName)));
+            }
+            if (profile.Scope == ProtectionScope.Browser)
+            {
+                builder.Append(" --app-list ").Append(Quote(Path.Combine(installDir, BrowserListFileName)));
             }
             // goodbyedpi requires each --dns*-port to come after its --dns*-addr
             var v4 = profile.Dns.V4;

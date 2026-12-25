@@ -1,7 +1,7 @@
 <Project>
   <!-- Single source of truth for the version: the app, the installer and the release workflow read it from here. -->
   <PropertyGroup>
-    <Version>3.1.0</Version>
+    <Version>3.2.0</Version>
     <Product>GhostDPI</Product>
     <Authors>mehmetenesturan</Authors>
     <Company>mehmetenesturan</Company>
